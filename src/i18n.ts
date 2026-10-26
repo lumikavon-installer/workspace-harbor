@@ -1,3 +1,5 @@
+import { version } from "../package.json";
+
 const en = {
   appName: "Workspace Harbor",
   tagline: "Your projects, within reach.",
@@ -109,7 +111,7 @@ const en = {
   exported: "Backup exported",
   reloaded: "Configuration reloaded",
   hide: "Hide to tray",
-  about: "Workspace Harbor 1.0.0",
+  about: `Workspace Harbor ${version}`,
   privacy: "Local storage. No account. No telemetry.",
   moveHint: "Drag a workspace onto a group to move it, or edit its group.",
   keyboardHint: "↑ ↓ to select · Enter to open · Esc to close",
@@ -144,7 +146,7 @@ const en = {
 } as const;
 export type Key = keyof typeof en;
 const zh: Record<Key, string> = {
-  appName: "工作区港湾",
+  appName: "VS工作区",
   tagline: "随时回到你的项目。",
   all: "所有工作区",
   recent: "最近打开",
@@ -250,7 +252,7 @@ const zh: Record<Key, string> = {
   exported: "已导出备份",
   reloaded: "已重新加载配置",
   hide: "隐藏到托盘",
-  about: "工作区港湾 1.0.0",
+  about: `VS工作区 ${version}`,
   privacy: "本地存储，无需账号，不收集遥测。",
   moveHint: "将工作区拖至分组即可移动，也可以编辑所属分组。",
   keyboardHint: "↑ ↓ 选择 · Enter 打开 · Esc 关闭",

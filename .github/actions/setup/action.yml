@@ -1,0 +1,29 @@
+name: Set up desktop build
+description: Install the locked Node/Rust dependencies and native desktop prerequisites
+inputs:
+  target:
+    description: Rust compilation target
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        cache: npm
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: ${{ inputs.target }}
+        components: rustfmt,clippy
+    - uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: src-tauri -> target
+        key: ${{ inputs.target }}
+    - name: Install Linux desktop prerequisites
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libdbus-1-dev libfuse2
+    - shell: bash
+      run: npm ci

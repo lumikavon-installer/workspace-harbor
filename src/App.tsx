@@ -543,7 +543,7 @@ export default function App() {
             <Anchor size={24} />
           </span>
           <div>
-            <strong>Workspace Harbor</strong>
+            <strong>{t("appName")}</strong>
             <span>{t("tagline")}</span>
           </div>
         </div>

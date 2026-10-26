@@ -2,11 +2,15 @@
 
 ## 版本与标签
 
-同步修改 `package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json` 和界面版本文本，重新生成 npm/Cargo 锁文件。应用标识应跨升级保持 `com.workspaceharbor.desktop`。
+同步修改 `package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`，重新生成 npm/Cargo 锁文件，并更新 `docs/RELEASE_NOTES.md`。界面版本从 package.json 读取。`npm run version:check` 同时校验应用与锁文件版本，tag 构建还会检查标签匹配。应用标识跨升级保持 `com.workspaceharbor.desktop`。
 
 配置真实远端并登录：`git remote add origin <repository-url>`；按使用的 Git HTTPS/SSH 方式配置凭据。提交完整源码后运行 `npm run release:tag`。脚本检查版本一致、工作树干净、分支和 origin；创建 `v<version>` annotated tag，并原子推送分支和 tag。如果同名本地标签已指向当前提交，会复用标签以支持重试；指向其他提交则拒绝。推送失败会真实报错；本地标签保留以便核查和重试，不伪造发布成功。
 
-推送 tag 触发 GitHub Actions：测试、前端构建、Rust 静态检查和编译，构建 Windows NSIS、Linux deb/AppImage、macOS Intel/Apple Silicon，上传至同一草稿 Release。可手动触发仅构建产物。草稿确认产物和签名后再发布。
+仓库为 `https://github.com/lumikavon/vs-workspace`。`main` 推送与 PR 触发 CI，在 Windows、Linux、macOS 校验格式、版本、测试、前端构建及 Rust 静态检查。
+
+推送 `v<version>` tag 触发 Release：四个并行任务构建 Windows x64 NSIS、Linux x64 deb/AppImage、macOS Intel/Apple Silicon DMG，收集安装包并上传 Actions artifacts。全部成功后，独立发布任务校验五种产物齐全、生成 SHA256SUMS.txt，创建草稿、上传并发布正式 Release。任意平台失败均不会发布不完整版本；修复后可重新运行失败任务。手动选择分支触发只构建产物，选择版本标签触发也会发布。
+
+构建任务仅有 `contents: read`，独立发布任务才有 `contents: write`，通过自动生成的 `GITHUB_TOKEN` 发布，无需在仓库保存个人访问令牌。未配置平台签名时照常生成安装包，发行说明会明确未签名/未公证状态。
 
 ## 签名与更新
 

@@ -1,4 +1,4 @@
-# Workspace Harbor / 工作区港湾
+# VS工作区 / Workspace Harbor
 
 本地优先的 VS Code 工作区管理桌面应用。支持文件夹、`.code-workspace`、Remote SSH、Dev Containers、WSL 和 tunnel URI，多级分组、标签、收藏、最近打开与模糊搜索。Tauri 2 + Rust + React + TypeScript，无账号，无遥测。
 
@@ -46,7 +46,7 @@ Windows 安装包位于 `src-tauri/target/release/bundle/nsis/`。macOS 使用 `
 
 ## Release
 
-见 [docs/RELEASE.md](docs/RELEASE.md)。本仓库不包含签名私钥、预设远端地址或虚构的更新服务。版本统一为 `1.0.0`，应用标识 `com.workspaceharbor.desktop`。当前采用下载安装包升级；不启用缺少公钥/服务地址的自动更新器。
+见 [docs/RELEASE.md](docs/RELEASE.md)。当前版本 `1.0.1`，中文名称「VS工作区」，英文名称 Workspace Harbor。应用标识 `com.workspaceharbor.desktop` 和安装包产品名保持稳定，已有配置可继续使用。当前采用下载安装包升级；不启用缺少公钥/服务地址的自动更新器。
 
 ## License
 

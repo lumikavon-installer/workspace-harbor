@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import "./check-version.mjs";
 const pkg = JSON.parse(
   readFileSync(new URL("../package.json", import.meta.url)),
 );

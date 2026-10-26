@@ -1,77 +1,93 @@
-name: Release desktop installers
+name: Release
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   build:
+    name: Package ${{ matrix.target }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: windows-latest
-            args: --bundles nsis
+            target: x86_64-pc-windows-msvc
+            platform: windows
+            bundles: nsis
           - os: ubuntu-22.04
-            args: --bundles deb,appimage
+            target: x86_64-unknown-linux-gnu
+            platform: linux
+            bundles: deb,appimage
           - os: macos-latest
-            args: --target aarch64-apple-darwin --bundles dmg,app
+            target: aarch64-apple-darwin
+            platform: macos
+            bundles: dmg
           - os: macos-latest
-            args: --target x86_64-apple-darwin --bundles dmg,app
+            target: x86_64-apple-darwin
+            platform: macos
+            bundles: dmg
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup
         with:
-          node-version: 24
-          cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ startsWith(matrix.os, 'macos') && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-          components: rustfmt,clippy
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri -> target
-      - name: Linux desktop prerequisites
-        if: startsWith(matrix.os, 'ubuntu')
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libdbus-1-dev
-      - run: npm ci
-      - name: Check version against tag
-        if: startsWith(github.ref, 'refs/tags/')
-        shell: bash
-        run: node -e 'const p=require("./package.json"),t=require("./src-tauri/tauri.conf.json"),f=require("fs").readFileSync("./src-tauri/Cargo.toml","utf8");if(process.env.GITHUB_REF_NAME!=="v"+p.version||p.version!==t.version||!f.includes("version = \""+p.version+"\""))process.exit(1)'
+          target: ${{ matrix.target }}
+      - run: npm run version:check
+      - run: npm run format:check
       - run: npm test
       - run: npm run build
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
-      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-      - run: cargo test --manifest-path src-tauri/Cargo.toml
-      - name: Build and upload draft release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: tauri-apps/tauri-action@v0
+      - run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets --target ${{ matrix.target }} -- -D warnings
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Build installers
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        with:
-          tagName: v__VERSION__
-          releaseName: Workspace Harbor v__VERSION__
-          releaseBody: 'Desktop installers built from this tag. See the repository verification and release documentation for platform and signing status. Back up your configuration before upgrading.'
-          releaseDraft: true
-          prerelease: false
-          args: ${{ matrix.args }}
-      - name: Build artifacts for manual workflow
-        if: github.event_name == 'workflow_dispatch'
-        run: npm run tauri build -- ${{ matrix.args }}
+        run: npm run tauri build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+      - name: Collect installer packages
+        run: node scripts/collect-release.mjs ${{ matrix.target }} ${{ matrix.platform }}
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch'
         with:
-          name: installers-${{ matrix.os }}-${{ strategy.job-index }}
-          path: src-tauri/target/**/bundle/**
+          name: installers-${{ matrix.target }}
+          path: release-artifacts/*
+          if-no-files-found: error
+          retention-days: 14
+  publish:
+    name: Publish complete release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installers-*
+          merge-multiple: true
+          path: release-artifacts
+      - name: Check package set and generate checksums
+        run: node scripts/release-manifest.mjs release-artifacts
+      - name: Publish release after all platforms succeed
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          if ! gh release view "$RELEASE_TAG" --json tagName >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --verify-tag --draft --title "VS工作区 / Workspace Harbor $RELEASE_TAG" --notes-file docs/RELEASE_NOTES.md
+          fi
+          gh release upload "$RELEASE_TAG" release-artifacts/* --clobber
+          gh release edit "$RELEASE_TAG" --draft=false --latest

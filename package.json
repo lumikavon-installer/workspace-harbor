@@ -1,6 +1,6 @@
 {
   "name": "workspace-harbor",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,6 +11,7 @@
     "test": "vitest run",
     "check": "tsc -b && cargo fmt --manifest-path src-tauri/Cargo.toml -- --check",
     "release:tag": "node scripts/release.mjs",
+    "version:check": "node scripts/check-version.mjs",
     "format": "prettier --write src scripts vite.config.ts",
     "format:check": "prettier --check src scripts vite.config.ts"
   },

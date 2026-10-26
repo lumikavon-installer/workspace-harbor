@@ -10,3 +10,4 @@ artifacts/
 .browser-test/
 *.tsbuildinfo
 .commandcode/
+release-artifacts/

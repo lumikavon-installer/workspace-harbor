@@ -157,7 +157,7 @@ fn apply_runtime(
     let mut warnings = shortcuts(app, settings);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.set_title(if settings.language == "zh" {
-            "工作区港湾 · Workspace Harbor"
+            "VS工作区"
         } else {
             "Workspace Harbor"
         });
@@ -168,6 +168,13 @@ fn apply_runtime(
         }
     }
     if let Some(tray) = app.tray_by_id("main") {
+        if let Err(e) = tray.set_tooltip(Some(if settings.language == "zh" {
+            "VS工作区"
+        } else {
+            "Workspace Harbor"
+        })) {
+            warnings.push(AppError::new("tray_failed", e));
+        }
         match menu(app, settings.language == "zh") {
             Ok(m) => {
                 if let Err(e) = tray.set_menu(Some(m)) {
