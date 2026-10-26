@@ -5,5 +5,6 @@
 - npm 锁文件、Cargo 锁文件、Tauri 配置与 tag 的一致性由专用脚本校验；关于页面从 package.json 读取版本。
 - 新增分支/PR CI 和四个平台的 tag Release，全部打包成功后才正式发布，并附 SHA256SUMS.txt。
 - 验证：前端构建、4 项前端测试、6 项 Rust 测试、严格 Clippy、格式检查和依赖审计。
+- Windows NSIS 1.0.1 构建及实际升级安装成功（退出码 0），配置保留，安装版原生窗口标题已改为「VS工作区」。GitHub Actions YAML 通过 actionlint 校验。
 
 GitHub Actions 和 Release 的最终状态以仓库的运行记录及 Release 页面为准。本机 Windows 验证记录见 VERIFICATION.md；远端构建成功不等于各平台全部桌面功能完成实机验证。
