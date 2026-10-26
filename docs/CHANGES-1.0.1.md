@@ -8,3 +8,9 @@
 - Windows NSIS 1.0.1 构建及实际升级安装成功（退出码 0），配置保留，安装版原生窗口标题已改为「VS工作区」。GitHub Actions YAML 通过 actionlint 校验。
 
 GitHub Actions 和 Release 的最终状态以仓库的运行记录及 Release 页面为准。本机 Windows 验证记录见 VERIFICATION.md；远端构建成功不等于各平台全部桌面功能完成实机验证。
+
+## 云端发布验证
+
+2026-10-26：Windows、Linux、macOS CI 全部通过；Release 四个构建任务及独立发布任务全部成功。[v1.0.1](https://github.com/lumikavon/vs-workspace/releases/tag/v1.0.1) 已正式发布 Windows x64 NSIS、Linux x64 deb/AppImage、macOS Apple Silicon/Intel DMG 和 SHA256SUMS.txt。
+
+发布后下载核验发现 GitHub 将资产名空格替换为点，校验文件最初仍使用空格。已按实际下载名重新生成校验文件，并在后续收集脚本中提前规范化名称，校验脚本同时拒绝含空格的安装包名。安装包内容和已发布版本标签保持原样。

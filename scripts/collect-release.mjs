@@ -24,8 +24,11 @@ function walk(directory) {
       entry.isFile() &&
       extensions.some((ext) => entry.name.endsWith(ext))
     ) {
-      copyFileSync(path, join(destination, basename(path)));
-      found.push(entry.name);
+      // GitHub changes spaces in asset names to dots during upload. Normalize
+      // before generating checksums so the manifest names match the downloads.
+      const assetName = basename(path).replace(/\s+/g, ".");
+      copyFileSync(path, join(destination, assetName));
+      found.push(assetName);
     }
   }
 }

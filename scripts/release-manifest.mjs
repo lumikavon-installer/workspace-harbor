@@ -6,6 +6,11 @@ const directory = process.argv[2] ?? "release-artifacts";
 const files = readdirSync(directory)
   .filter((name) => /\.(exe|dmg|deb|AppImage)$/.test(name))
   .sort();
+if (files.some((name) => /\s/.test(name))) {
+  throw new Error(
+    "Normalize installer asset names before generating checksums.",
+  );
+}
 for (const suffix of [
   "x64-setup.exe",
   "amd64.deb",
