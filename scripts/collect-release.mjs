@@ -2,7 +2,7 @@ import { copyFileSync, mkdirSync, readdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 
 const [target, platform] = process.argv.slice(2);
-if (!target || !platform || !/^[a-z0-9-]+$/.test(target)) {
+if (!target || !platform || !/^[a-z0-9_-]+$/.test(target)) {
   throw new Error(
     "Usage: node scripts/collect-release.mjs <rust-target> <platform>",
   );
