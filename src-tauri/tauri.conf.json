@@ -1,0 +1,22 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Workspace Harbor",
+  "version": "1.0.0",
+  "identifier": "com.workspaceharbor.desktop",
+  "build": {"beforeDevCommand": "npm run dev", "devUrl": "http://localhost:1420", "beforeBuildCommand": "npm run build", "frontendDist": "../dist"},
+  "app": {
+    "windows": [{"label":"main","title":"Workspace Harbor","width":1180,"height":780,"minWidth":640,"minHeight":480,"visible":false,"dragDropEnabled":false}],
+    "security": {"csp":"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: data:; connect-src ipc: http://ipc.localhost; object-src 'none'; frame-src 'none'; base-uri 'self'"}
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "DeveloperTool",
+    "shortDescription": "Organize and open your VS Code workspaces",
+    "longDescription": "A local-first workspace library with groups, tags, quick search and smart VS Code activation.",
+    "icon": ["icons/32x32.png","icons/128x128.png","icons/128x128@2x.png","icons/icon.icns","icons/icon.ico"],
+    "windows": {"nsis": {"languages":["English","SimpChinese"],"displayLanguageSelector":true,"installMode":"currentUser","installerHooks":"installer/hooks.nsh"}},
+    "macOS": {"minimumSystemVersion":"10.15"},
+    "linux": {"deb":{"depends":["libwebkit2gtk-4.1-0","libayatana-appindicator3-1"]}}
+  }
+}

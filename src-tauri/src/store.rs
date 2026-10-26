@@ -1,0 +1,207 @@
+use crate::model::{self, AppError, Config, Result};
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+};
+
+pub struct Store {
+    pub path: PathBuf,
+    pub config: Config,
+    pub warnings: Vec<AppError>,
+    pub read_only: bool,
+}
+
+fn decode(path: &Path) -> Result<Config> {
+    let meta = fs::metadata(path).map_err(|e| AppError::new("read_failed", e))?;
+    if meta.len() > 32 * 1024 * 1024 {
+        return Err(AppError::new("limit", "Configuration exceeds 32 MB"));
+    }
+    let data = fs::read(path).map_err(|e| AppError::new("read_failed", e))?;
+    let mut value: serde_json::Value =
+        serde_json::from_slice(&data).map_err(|e| AppError::new("config_corrupt", e))?;
+    let version = value
+        .get("schemaVersion")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
+    if version > model::SCHEMA as u64 {
+        return Err(AppError::new(
+            "schema_version",
+            "A newer application wrote this file. Upgrade before editing.",
+        ));
+    }
+    // Version 0 used the same collections without a schema/revision envelope.
+    if version == 0 {
+        if !value.is_object() {
+            return Err(AppError::new("config_corrupt", "Expected a JSON object"));
+        }
+        value["schemaVersion"] = serde_json::json!(model::SCHEMA);
+    }
+    let config: Config =
+        serde_json::from_value(value).map_err(|e| AppError::new("config_corrupt", e))?;
+    model::validate(&config)?;
+    Ok(config)
+}
+
+pub fn atomic_write(path: &Path, config: &Config, backup: bool) -> Result<()> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| AppError::new("write_failed", "No parent directory"))?;
+    fs::create_dir_all(parent).map_err(|e| AppError::new("write_failed", e))?;
+    let bytes = serde_json::to_vec_pretty(config).map_err(|e| AppError::new("write_failed", e))?;
+    let mut file =
+        tempfile::NamedTempFile::new_in(parent).map_err(|e| AppError::new("write_failed", e))?;
+    file.write_all(&bytes)
+        .and_then(|_| file.as_file().sync_all())
+        .map_err(|e| AppError::new("write_failed", e))?;
+    if backup && path.exists() && decode(path).is_ok() {
+        let backup_path = path.with_extension("json.bak");
+        let mut copy = tempfile::NamedTempFile::new_in(parent)
+            .map_err(|e| AppError::new("write_failed", e))?;
+        let mut source = fs::File::open(path).map_err(|e| AppError::new("write_failed", e))?;
+        std::io::copy(&mut source, &mut copy)
+            .and_then(|_| copy.as_file().sync_all())
+            .map_err(|e| AppError::new("write_failed", e))?;
+        copy.persist(&backup_path)
+            .map_err(|e| AppError::new("write_failed", e))?;
+    }
+    // tempfile::persist uses atomic replacement on Windows as well as Unix.
+    file.persist(path)
+        .map_err(|e| AppError::new("write_failed", e))?;
+    #[cfg(unix)]
+    fs::File::open(parent)
+        .and_then(|f| f.sync_all())
+        .map_err(|e| AppError::new("write_failed", e))?;
+    Ok(())
+}
+
+impl Store {
+    pub fn load(path: PathBuf) -> Self {
+        let mut store = Self {
+            path,
+            config: Config::default(),
+            warnings: vec![],
+            read_only: false,
+        };
+        if !store.path.exists() {
+            if let Err(e) = atomic_write(&store.path, &store.config, false) {
+                store.warnings.push(e);
+            }
+            return store;
+        }
+        match decode(&store.path) {
+            Ok(c) => store.config = c,
+            Err(e) if e.code == "schema_version" || e.code == "read_failed" => {
+                store.warnings.push(e);
+                store.read_only = true;
+            }
+            Err(e) => {
+                store.warnings.push(e);
+                let quarantine = store
+                    .path
+                    .with_extension(format!("corrupt-{}.json", uuid::Uuid::new_v4()));
+                if let Err(e) = fs::rename(&store.path, quarantine) {
+                    store.warnings.push(AppError::new("write_failed", e));
+                    store.read_only = true;
+                    return store;
+                }
+                if let Ok(c) = decode(&store.path.with_extension("json.bak")) {
+                    store.config = c;
+                    store.warnings.push(AppError::new(
+                        "backup_restored",
+                        "Restored last valid backup",
+                    ));
+                }
+                if let Err(e) = atomic_write(&store.path, &store.config, false) {
+                    store.warnings.push(e);
+                }
+            }
+        }
+        store
+    }
+    pub fn save(&mut self, mut config: Config) -> Result<Config> {
+        if self.read_only {
+            return Err(AppError::new(
+                "read_only",
+                "Resolve configuration access/version warning before saving",
+            ));
+        }
+        if config.revision != self.config.revision {
+            return Err(AppError::new(
+                "revision_conflict",
+                "Configuration changed; reload and try again",
+            ));
+        }
+        model::validate(&config)?;
+        // Existing, temporarily offline workspaces remain editable. New/changed paths must exist.
+        for w in &config.workspaces {
+            if !self
+                .config
+                .workspaces
+                .iter()
+                .any(|old| old.id == w.id && old.target == w.target)
+            {
+                model::validate_target(&w.target, true)?;
+            }
+        }
+        config.revision += 1;
+        atomic_write(&self.path, &config, true)?;
+        self.config = config.clone();
+        Ok(config)
+    }
+    pub fn import(&mut self, path: &Path) -> Result<Config> {
+        let mut config = decode(path)?;
+        config.revision = self.config.revision;
+        // Import may include offline paths, but structural and URI validation still applies.
+        if self.read_only {
+            return Err(AppError::new(
+                "read_only",
+                "Cannot overwrite protected configuration",
+            ));
+        }
+        config.revision += 1;
+        atomic_write(&self.path, &config, true)?;
+        self.config = config.clone();
+        Ok(config)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn atomic_backup_recovery_and_revision() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        let mut s = Store::load(path.clone());
+        let c = s.config.clone();
+        s.save(c.clone()).unwrap();
+        assert_eq!(s.save(c).unwrap_err().code, "revision_conflict");
+        fs::write(&path, "{broken").unwrap();
+        let s = Store::load(path.clone());
+        assert!(s.warnings.iter().any(|e| e.code == "backup_restored"));
+        assert!(decode(&path).is_ok());
+        assert!(fs::read_dir(dir.path()).unwrap().any(|e| e
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .contains("corrupt-")));
+    }
+    #[test]
+    fn future_schema_is_never_overwritten() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        fs::write(&path, r#"{"schemaVersion":999}"#).unwrap();
+        let mut s = Store::load(path.clone());
+        assert!(s.read_only);
+        assert!(s.save(Config::default()).is_err());
+        assert!(fs::read_to_string(path).unwrap().contains("999"));
+    }
+    #[test]
+    fn migrates_v0() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        fs::write(&path, r#"{"workspaces":[],"groups":[],"tags":[]}"#).unwrap();
+        assert_eq!(Store::load(path).config.schema_version, 1);
+    }
+}
