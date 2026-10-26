@@ -47,6 +47,7 @@ import { Editors } from "./components/Editors";
 import type { Editor } from "./components/Editors";
 import { QuickSearch } from "./components/QuickSearch";
 import { SettingsPage } from "./components/SettingsPage";
+import { appShortcut } from "./shortcuts";
 
 type Confirmation = {
   title: string;
@@ -72,6 +73,7 @@ export default function App() {
   const [confirm, setConfirm] = useState<Confirmation | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const suppressRowClickUntil = useRef(0);
   const [opening, setOpening] = useState<string | null>(null);
   const [diagnostics, setDiagnostics] = useState<Diagnostics | null>(null);
   const [inspecting, setInspecting] = useState(false);
@@ -139,20 +141,54 @@ export default function App() {
     const timer = setTimeout(() => setToast(null), toast.error ? 15000 : 4500);
     return () => clearTimeout(timer);
   }, [toast]);
+  const addWorkspace = useCallback(() => {
+    const current = snapshotRef.current;
+    if (!current || current.readOnly || busyRef.current) return;
+    const [, kind, id] = route.split("/");
+    setQuick(false);
+    setEditor({
+      kind: "workspace",
+      value: {
+        id: crypto.randomUUID(),
+        name: "",
+        target: "",
+        groupId:
+          kind === "group" && current.config.groups.some((g) => g.id === id)
+            ? id
+            : null,
+        tagIds:
+          kind === "tag" && current.config.tags.some((t) => t.id === id)
+            ? [id]
+            : [],
+        notes: "",
+        lastOpened: null,
+        favorite: false,
+      },
+    });
+  }, [route]);
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        if (!editor && !confirm) setQuick((v) => !v);
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === ",") {
-        e.preventDefault();
-        if (!editor && !confirm) location.hash = "/settings";
+      const action = appShortcut(e);
+      if (!action) return;
+      e.preventDefault();
+      if (!snapshotRef.current || editor || confirm) return;
+      if (action === "search") {
+        setQuick(true);
+        const input = document.querySelector<HTMLInputElement>(
+          '.quick-search input[role="combobox"]',
+        );
+        input?.focus();
+        input?.select();
+      } else if (action === "add") {
+        addWorkspace();
+      } else if (!dirtyRef.current || window.confirm(t("unsaved"))) {
+        setQuick(false);
+        location.hash = "/settings";
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [editor, confirm]);
+  }, [editor, confirm, addWorkspace, language]);
   useEffect(() => {
     if (!desktop) return;
     const promises = [
@@ -369,21 +405,6 @@ export default function App() {
     );
   const c = snapshot.config;
   const locked = busy || snapshot.readOnly;
-  function addWorkspace() {
-    setEditor({
-      kind: "workspace",
-      value: {
-        id: crypto.randomUUID(),
-        name: "",
-        target: "",
-        groupId: groupId ?? null,
-        tagIds: tagId ? [tagId] : [],
-        notes: "",
-        lastOpened: null,
-        favorite: false,
-      },
-    });
-  }
   function addGroup() {
     setEditor({
       kind: "group",
@@ -547,10 +568,15 @@ export default function App() {
             <span>{t("tagline")}</span>
           </div>
         </div>
-        <button className="sidebar-search" onClick={() => setQuick(true)}>
+        <button
+          className="sidebar-search"
+          aria-keyshortcuts="Control+f Meta+f"
+          title={`${t("searchAll")} (Ctrl+F / ⌘F)`}
+          onClick={() => setQuick(true)}
+        >
           <Search size={17} />
           <span>{t("searchButton")}</span>
-          <kbd>Ctrl K</kbd>
+          <kbd>Ctrl F</kbd>
         </button>
         <nav className="primary-nav" aria-label={t("all")}>
           <button
@@ -690,6 +716,8 @@ export default function App() {
             </button>
             <button
               className="primary"
+              aria-keyshortcuts="Control+n Meta+n"
+              title={`${t("addWorkspace")} (Ctrl+N / ⌘N)`}
               disabled={locked}
               onClick={addWorkspace}
             >
@@ -829,13 +857,33 @@ export default function App() {
                       <article
                         key={w.id}
                         className="workspace-row"
+                        aria-busy={opening === w.id}
+                        onClick={(e) => {
+                          if (
+                            busy ||
+                            Date.now() < suppressRowClickUntil.current
+                          )
+                            return;
+                          if (
+                            (e.target as Element).closest(
+                              "button, details, a, input, select, textarea",
+                            )
+                          )
+                            return;
+                          void openWorkspace(w);
+                        }}
                         draggable={!locked}
                         onDragStart={(e) => {
+                          suppressRowClickUntil.current =
+                            Number.POSITIVE_INFINITY;
                           e.dataTransfer.setData(
                             "application/x-harbor-workspace",
                             w.id,
                           );
                           e.dataTransfer.effectAllowed = "move";
+                        }}
+                        onDragEnd={() => {
+                          suppressRowClickUntil.current = Date.now() + 250;
                         }}
                       >
                         <span

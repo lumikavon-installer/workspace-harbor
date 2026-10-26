@@ -76,11 +76,12 @@ const en = {
   lifecycle: "Startup & window behavior",
   closeToTray: "Keep running in the tray when I close the window",
   autostart: "Launch at sign-in, hidden in the tray",
-  shortcuts: "Global shortcuts",
-  mainShortcut: "Show main window",
-  searchShortcut: "Open workspace search",
+  shortcuts: "Global shortcut",
+  mainShortcut: "Toggle main window visibility",
+  appShortcuts: "In-app shortcuts",
+  searchAll: "Quick search across all workspaces",
   shortcutHint:
-    "Example: CommandOrControl+Shift+H. Leave empty to disable. Registration failures appear below and do not prevent startup.",
+    "Default: Alt+W. Press to show or hide the main window; a minimized window is restored. Leave empty to disable. Registration failures appear below and do not prevent startup.",
   codeIntegration: "VS Code integration",
   codePath: "VS Code executable (optional)",
   codePathHint:
@@ -220,10 +221,11 @@ const zh: Record<Key, string> = {
   closeToTray: "关闭窗口时继续在系统托盘运行",
   autostart: "登录系统时启动，静默驻留托盘",
   shortcuts: "全局快捷键",
-  mainShortcut: "显示主窗口",
-  searchShortcut: "打开工作区搜索",
+  mainShortcut: "切换主窗口显示",
+  appShortcuts: "应用内快捷键",
+  searchAll: "快速搜索所有工作区",
   shortcutHint:
-    "例如 CommandOrControl+Shift+H，留空则禁用。注册失败会显示提示，不影响应用启动。",
+    "默认 Alt+W，按下可显示或隐藏主窗口；最小化时恢复窗口。留空则禁用，注册失败会显示提示，不影响应用启动。",
   codeIntegration: "VS Code 集成",
   codePath: "VS Code 可执行文件（可选）",
   codePathHint:
@@ -340,10 +342,6 @@ const errors: Record<string, [string, string]> = {
   shortcut_failed: [
     "A global shortcut could not be registered. Choose another key combination.",
     "全局快捷键注册失败，请更换组合。",
-  ],
-  shortcut_conflict: [
-    "Use different combinations for the two shortcuts.",
-    "两个快捷键不能相同。",
   ],
   autostart_failed: [
     "Could not update sign-in startup. Check system permissions.",

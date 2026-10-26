@@ -32,7 +32,6 @@ const config: Config = {
     closeToTray: true,
     codePath: "",
     mainShortcut: "",
-    searchShortcut: "",
   },
   groups: [
     { id: "a", name: "Product", parentId: null },

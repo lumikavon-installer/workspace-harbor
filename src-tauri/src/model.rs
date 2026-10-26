@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, path::Path};
 
-pub const SCHEMA: u32 = 1;
+pub const SCHEMA: u32 = 2;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -60,7 +60,6 @@ pub struct Settings {
     pub close_to_tray: bool,
     pub autostart: bool,
     pub main_shortcut: String,
-    pub search_shortcut: String,
     pub code_path: String,
     pub theme: String,
 }
@@ -76,8 +75,7 @@ impl Default for Settings {
             .into(),
             close_to_tray: true,
             autostart: false,
-            main_shortcut: "CommandOrControl+Shift+H".into(),
-            search_shortcut: "CommandOrControl+Shift+J".into(),
+            main_shortcut: "Alt+W".into(),
             code_path: String::new(),
             theme: "system".into(),
         }
@@ -328,18 +326,11 @@ pub fn validate(config: &Config) -> Result<()> {
     if !["en", "zh"].contains(&s.language.as_str())
         || !["light", "dark", "system"].contains(&s.theme.as_str())
         || s.main_shortcut.len() > 100
-        || s.search_shortcut.len() > 100
         || s.code_path.len() > 8192
     {
         return Err(AppError::new(
             "invalid_settings",
             "Unsupported language/theme or oversized setting",
-        ));
-    }
-    if !s.main_shortcut.is_empty() && s.main_shortcut.eq_ignore_ascii_case(&s.search_shortcut) {
-        return Err(AppError::new(
-            "shortcut_conflict",
-            "The two shortcuts must differ",
         ));
     }
     Ok(())

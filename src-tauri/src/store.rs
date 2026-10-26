@@ -30,10 +30,21 @@ fn decode(path: &Path) -> Result<Config> {
             "A newer application wrote this file. Upgrade before editing.",
         ));
     }
-    // Version 0 used the same collections without a schema/revision envelope.
-    if version == 0 {
+    // v2 removes the global search binding and changes the old default main
+    // binding to Alt+W. Preserve custom and explicitly disabled main bindings.
+    if version < model::SCHEMA as u64 {
         if !value.is_object() {
             return Err(AppError::new("config_corrupt", "Expected a JSON object"));
+        }
+        if let Some(settings) = value.get_mut("settings").and_then(|s| s.as_object_mut()) {
+            settings.remove("searchShortcut");
+            if settings
+                .get("mainShortcut")
+                .and_then(|s| s.as_str())
+                .is_some_and(|s| s.eq_ignore_ascii_case("CommandOrControl+Shift+H"))
+            {
+                settings.insert("mainShortcut".into(), serde_json::json!("Alt+W"));
+            }
         }
         value["schemaVersion"] = serde_json::json!(model::SCHEMA);
     }
@@ -202,6 +213,29 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.json");
         fs::write(&path, r#"{"workspaces":[],"groups":[],"tags":[]}"#).unwrap();
-        assert_eq!(Store::load(path).config.schema_version, 1);
+        assert_eq!(Store::load(path).config.schema_version, model::SCHEMA);
+    }
+    #[test]
+    fn migrates_global_shortcuts_without_losing_custom_preferences() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        for (old, expected) in [
+            ("CommandOrControl+Shift+H", "Alt+W"),
+            ("Control+Alt+P", "Control+Alt+P"),
+            ("", ""),
+        ] {
+            let config = serde_json::json!({"schemaVersion":1,"settings":{"language":"zh","mainShortcut":old,"searchShortcut":"Control+Shift+J"}});
+            fs::write(&path, config.to_string()).unwrap();
+            let mut store = Store::load(path.clone());
+            assert_eq!(store.config.schema_version, model::SCHEMA);
+            assert_eq!(store.config.settings.main_shortcut, expected);
+            assert_eq!(store.config.settings.language, "zh");
+            assert!(store.warnings.is_empty());
+            store.save(store.config.clone()).unwrap();
+            let saved: serde_json::Value =
+                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            assert_eq!(saved["settings"]["mainShortcut"], expected);
+            assert!(saved["settings"].get("searchShortcut").is_none());
+        }
     }
 }

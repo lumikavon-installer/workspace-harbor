@@ -27,7 +27,8 @@ Windows 安装包位于 `src-tauri/target/release/bundle/nsis/`。macOS 使用 `
 
 - 添加本地目录或工作区文件，或填写如 `vscode://vscode-remote/ssh-remote+my-server/home/me/app`、`vscode-remote://dev-container+<authority>/workspaces/app` 的 URI。远程端需要安装相应 VS Code 扩展并完成 SSH/容器配置；应用不存储 SSH 密码。
 - 拖动工作区至分组，或编辑工作区所属分组。拖动分组或编辑其上级可调整层级。删除分组前确认：直接子分组和工作区移至上级，工作区不丢失。
-- `Ctrl/Cmd+K` 打开搜索；方向键选择、Enter 打开、Escape 关闭。默认全局主窗口快捷键 `Ctrl/Cmd+Shift+H`，全局搜索 `Ctrl/Cmd+Shift+J`，可在设置中修改或留空禁用。
+- `Ctrl/Cmd+F` 打开快速搜索，搜索范围始终包含所有工作区；方向键选择、Enter 打开、Escape 关闭。`Ctrl/Cmd+K` 保留为搜索别名；`Ctrl/Cmd+N` 添加工作区。编辑或确认弹窗打开时不会覆盖当前表单。点击工作区行的名称、地址、备注或空白处即可打开，收藏、分组、标签和更多菜单独立响应。
+- 只保留一个全局快捷键「切换主窗口显示」，默认 `Alt+W`：窗口显示时隐藏，隐藏时显示，最小化时恢复。设置中可自定义或留空禁用。升级将旧默认 `Ctrl/Cmd+Shift+H` 迁移到 `Alt+W`，保留自定义或禁用的主快捷键，移除旧全局搜索绑定。
 - 默认关闭窗口时驻留托盘。托盘菜单包含显示、搜索、重新加载和退出。设置中可改为关闭即退出，或启用登录后静默启动。命令行 `--silent` 隐藏启动，`--search` 显示搜索，重复启动唤起现有实例。
 - 中英语言、主题、快捷键和启动行为均需点击“保存更改”。快捷键冲突/自启动权限问题会显示系统提示。若系统设置未成功，修复权限后点击“从磁盘重新加载”重试。
 - VS Code 常见安装位置会自动检测，无需加入 PATH。自定义路径需选择真实 VS Code 可执行文件，Windows 不接受 `.cmd`/`.bat`。存在可靠完整地址匹配时激活原生窗口，其余情况让 VS Code CLI 按地址识别现有工作区。未使用 `--new-window`。只有文件夹名的窗口标题不足以证明路径相同。
@@ -46,7 +47,7 @@ Windows 安装包位于 `src-tauri/target/release/bundle/nsis/`。macOS 使用 `
 
 ## Release
 
-见 [docs/RELEASE.md](docs/RELEASE.md)。当前版本 `1.0.1`，中文名称「VS工作区」，英文名称 Workspace Harbor。应用标识 `com.workspaceharbor.desktop` 和安装包产品名保持稳定，已有配置可继续使用。当前采用下载安装包升级；不启用缺少公钥/服务地址的自动更新器。
+见 [docs/RELEASE.md](docs/RELEASE.md)。当前版本 `1.0.2`，中文名称「VS工作区」，英文名称 Workspace Harbor。应用标识 `com.workspaceharbor.desktop` 和安装包产品名保持稳定，已有配置可继续使用。当前采用下载安装包升级；不启用缺少公钥/服务地址的自动更新器。
 
 ## License
 

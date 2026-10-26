@@ -23,7 +23,6 @@ export interface Settings {
   closeToTray: boolean;
   autostart: boolean;
   mainShortcut: string;
-  searchShortcut: string;
   codePath: string;
   theme: "system" | "light" | "dark";
 }

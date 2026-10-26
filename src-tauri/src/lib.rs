@@ -69,6 +69,28 @@ fn show(app: &tauri::AppHandle, search: bool) {
     let _ = app.emit("navigate", if search { "search" } else { "main" });
 }
 
+fn toggle_main(app: &tauri::AppHandle) -> Result<()> {
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| AppError::new("internal", "Window unavailable"))?;
+    let visible = window
+        .is_visible()
+        .map_err(|e| AppError::new("internal", e))?;
+    let minimized = window
+        .is_minimized()
+        .map_err(|e| AppError::new("internal", e))?;
+    if visible && !minimized && app.tray_by_id("main").is_some() {
+        window.hide().map_err(|e| AppError::new("internal", e))?;
+    } else {
+        window
+            .show()
+            .and_then(|_| window.unminimize())
+            .and_then(|_| window.set_focus())
+            .map_err(|e| AppError::new("internal", e))?;
+    }
+    Ok(())
+}
+
 fn menu(app: &tauri::AppHandle, zh: bool) -> tauri::Result<Menu<tauri::Wry>> {
     Menu::with_items(
         app,
@@ -122,21 +144,22 @@ fn shortcuts(app: &tauri::AppHandle, settings: &model::Settings) -> Vec<AppError
     if let Err(e) = app.global_shortcut().unregister_all() {
         warnings.push(AppError::new("shortcut_failed", e));
     }
-    for (value, search) in [
-        (&settings.main_shortcut, false),
-        (&settings.search_shortcut, true),
-    ] {
-        if value.is_empty() {
-            continue;
-        }
+    let value = &settings.main_shortcut;
+    if !value.is_empty() {
         match value.parse::<Shortcut>() {
             Ok(shortcut) => {
                 let handle = app.clone();
+                let pressed = AtomicBool::new(false);
                 if let Err(e) = app
                     .global_shortcut()
                     .on_shortcut(shortcut, move |_, _, event| {
-                        if event.state == ShortcutState::Pressed {
-                            show(&handle, search);
+                        if event.state == ShortcutState::Released {
+                            pressed.store(false, Ordering::SeqCst);
+                        } else if !pressed.swap(true, Ordering::SeqCst) {
+                            if let Err(e) = toggle_main(&handle) {
+                                log::warn!("Toggle main window: {}", e.code);
+                                let _ = handle.emit("operation-error", e);
+                            }
                         }
                     })
                 {

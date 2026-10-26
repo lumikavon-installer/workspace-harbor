@@ -503,6 +503,7 @@ kbd {
   background: var(--surface);
 }
 .workspace-row {
+  cursor: pointer;
   display: flex;
   align-items: center;
   gap: 16px;
@@ -516,6 +517,23 @@ kbd {
 }
 .workspace-row:focus-within {
   background: color-mix(in srgb, var(--selected) 25%, var(--surface));
+}
+.workspace-row:hover {
+  background: color-mix(in srgb, var(--selected) 25%, var(--surface));
+}
+.workspace-row[aria-busy="true"] {
+  cursor: progress;
+}
+.local-shortcuts {
+  display: grid;
+  gap: 10px;
+  color: var(--muted);
+}
+.local-shortcuts p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
 }
 .workspace-symbol {
   width: 42px;

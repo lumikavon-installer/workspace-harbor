@@ -86,7 +86,7 @@ export function searchWorkspaces(config: Config, query: string): Workspace[] {
 }
 export function emptyConfig(): Config {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     revision: 0,
     workspaces: [],
     groups: [],
@@ -95,8 +95,7 @@ export function emptyConfig(): Config {
       language: navigator.language.startsWith("zh") ? "zh" : "en",
       closeToTray: true,
       autostart: false,
-      mainShortcut: "CommandOrControl+Shift+H",
-      searchShortcut: "CommandOrControl+Shift+J",
+      mainShortcut: "Alt+W",
       codePath: "",
       theme: "system",
     },

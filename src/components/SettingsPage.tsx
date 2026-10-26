@@ -144,15 +144,17 @@ export function SettingsPage({
               onChange={(e) => change({ mainShortcut: e.target.value })}
             />
           </label>
-          <label>
-            {t("searchShortcut")}
-            <input
-              spellCheck={false}
-              maxLength={100}
-              value={draft.searchShortcut}
-              onChange={(e) => change({ searchShortcut: e.target.value })}
-            />
-          </label>
+          <div className="local-shortcuts">
+            <h3>{t("appShortcuts")}</h3>
+            <p>
+              <kbd>Ctrl / ⌘ + F</kbd>
+              <span>{t("searchAll")}</span>
+            </p>
+            <p>
+              <kbd>Ctrl / ⌘ + N</kbd>
+              <span>{t("addWorkspace")}</span>
+            </p>
+          </div>
         </div>
       </section>
       <section className="settings-section">

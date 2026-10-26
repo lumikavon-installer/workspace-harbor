@@ -18,6 +18,8 @@ macOS 正式分发应配置 `APPLE_CERTIFICATE`（base64 p12）、`APPLE_CERTIFI
 
 目前提供按版本下载安装包升级；不启用 Tauri 自动更新器，避免虚构公钥、更新 URL 或签名产物。将来启用时需配置真实 HTTPS endpoint、updater 公钥和 CI `TAURI_SIGNING_PRIVATE_KEY`，并开启 `createUpdaterArtifacts`；需要同时更新平台 manifest 和 Release 产物。
 
+1.0.2 使用 v2 配置结构：读取 v0/v1 配置时移除全局搜索绑定，将旧默认主窗口快捷键迁移到 `Alt+W`，保留自定义及禁用设置。第一次保存或打开工作区后写入 v2，旧应用会显示版本不兼容并进入只读模式；如需降级应先导出备份并使用旧版本兼容的配置。
+
 ## Windows 安装与升级
 
 `npm run tauri build -- --bundles nsis`。NSIS 提供 English/简体中文选择，当前用户安装无需管理员权限。安装目录与用户配置分离。升级保持标识和应用数据位置；卸载保留工作区配置，并通过 hook 删除本应用 Run 注册项。再次安装可恢复已有配置。
