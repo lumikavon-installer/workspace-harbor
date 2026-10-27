@@ -1,3 +1,11 @@
+export const workspaceStatuses = [
+  "development",
+  "maintenance",
+  "archived",
+] as const;
+export type WorkspaceStatus = (typeof workspaceStatuses)[number];
+export type WorkspaceStatusFilter = WorkspaceStatus | "all";
+
 export interface Workspace {
   id: string;
   name: string;
@@ -7,6 +15,7 @@ export interface Workspace {
   notes: string;
   lastOpened: string | null;
   favorite: boolean;
+  status: WorkspaceStatus;
 }
 export interface Group {
   id: string;

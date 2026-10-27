@@ -7,6 +7,7 @@ import { translator } from "../i18n";
 import { descendants, groupPath } from "../library";
 import { desktop } from "../api";
 import type { Config, Group, Tag, Workspace } from "../types";
+import { workspaceStatuses } from "../types";
 
 export type Editor =
   | { kind: "workspace"; value: Workspace }
@@ -183,6 +184,19 @@ export function Editors({
               <p className="help" id="target-help">
                 {t("targetHint")}
               </p>
+              <label>
+                {t("workspaceStatus")}
+                <select
+                  value={(value as Workspace).status}
+                  onChange={(e) => change({ status: e.target.value })}
+                >
+                  {workspaceStatuses.map((status) => (
+                    <option key={status} value={status}>
+                      {t(status)}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <label>
                 {t("group")}
                 <select

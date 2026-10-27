@@ -25,6 +25,8 @@ import {
   Check,
   PanelLeftClose,
   Copy,
+  Wrench,
+  Archive,
 } from "lucide-react";
 import { api, desktop } from "./api";
 import { errorMessage, translator } from "./i18n";
@@ -41,7 +43,9 @@ import type {
   Snapshot,
   Tag,
   Workspace,
+  WorkspaceStatusFilter,
 } from "./types";
+import { workspaceStatuses } from "./types";
 import { Modal } from "./components/Modal";
 import { Editors } from "./components/Editors";
 import type { Editor } from "./components/Editors";
@@ -68,6 +72,8 @@ export default function App() {
   const [route, setRoute] = useState(initialRoute);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("recent");
+  const [statusFilter, setStatusFilter] =
+    useState<WorkspaceStatusFilter>("development");
   const [editor, setEditor] = useState<Editor | null>(null);
   const [quick, setQuick] = useState(false);
   const [confirm, setConfirm] = useState<Confirmation | null>(null);
@@ -163,6 +169,7 @@ export default function App() {
         notes: "",
         lastOpened: null,
         favorite: false,
+        status: "development",
       },
     });
   }, [route]);
@@ -365,7 +372,7 @@ export default function App() {
     Boolean(tag);
   const visible = useMemo(() => {
     if (!config) return [];
-    let items = searchWorkspaces(config, query);
+    let items = searchWorkspaces(config, query, statusFilter);
     if (groupId) {
       const ids = descendants(config.groups, groupId);
       items = items.filter((w) => w.groupId && ids.has(w.groupId));
@@ -382,7 +389,7 @@ export default function App() {
             a.name.localeCompare(b.name, language),
       );
     return items;
-  }, [config, query, groupId, tagId, route, sort, language]);
+  }, [config, query, statusFilter, groupId, tagId, route, sort, language]);
   if (!snapshot)
     return (
       <main className="boot-screen">
@@ -785,7 +792,7 @@ export default function App() {
               <header className="page-heading">
                 <div>
                   <h1>{title}</h1>
-                  <p>{t("count", { count: visible.length })}</p>
+                  <p role="status">{t("count", { count: visible.length })}</p>
                 </div>
                 {(group || tag) && (
                   <div className="button-row">
@@ -837,6 +844,22 @@ export default function App() {
                     </button>
                   )}
                 </div>
+                <label className="status-filter">
+                  {t("workspaceStatus")}
+                  <select
+                    value={statusFilter}
+                    onChange={(e) =>
+                      setStatusFilter(e.target.value as WorkspaceStatusFilter)
+                    }
+                  >
+                    {workspaceStatuses.map((status) => (
+                      <option key={status} value={status}>
+                        {t(status)}
+                      </option>
+                    ))}
+                    <option value="all">{t("allStatuses")}</option>
+                  </select>
+                </label>
                 <select
                   aria-label={t("sortName")}
                   value={sort}
@@ -910,35 +933,36 @@ export default function App() {
                           <p className="workspace-path" title={w.target}>
                             {w.target}
                           </p>
-                          {(w.groupId || w.tagIds.length > 0) && (
-                            <div className="workspace-meta">
-                              {w.groupId && (
-                                <button
-                                  onClick={() =>
-                                    navigate(`/group/${w.groupId}`)
-                                  }
-                                >
-                                  <Folder size={12} />
-                                  {groupPath(c.groups, w.groupId)}
-                                </button>
-                              )}
-                              {w.tagIds.map((id) => {
-                                const tag = c.tags.find((t) => t.id === id);
-                                return (
-                                  tag && (
-                                    <button
-                                      key={id}
-                                      className="tag-chip"
-                                      onClick={() => navigate(`/tag/${id}`)}
-                                    >
-                                      <i style={{ background: tag.color }} />
-                                      {tag.name}
-                                    </button>
-                                  )
-                                );
-                              })}
-                            </div>
-                          )}
+                          <div className="workspace-meta">
+                            <span
+                              className={`workspace-status status-${w.status}`}
+                            >
+                              {t(w.status)}
+                            </span>
+                            {w.groupId && (
+                              <button
+                                onClick={() => navigate(`/group/${w.groupId}`)}
+                              >
+                                <Folder size={12} />
+                                {groupPath(c.groups, w.groupId)}
+                              </button>
+                            )}
+                            {w.tagIds.map((id) => {
+                              const tag = c.tags.find((t) => t.id === id);
+                              return (
+                                tag && (
+                                  <button
+                                    key={id}
+                                    className="tag-chip"
+                                    onClick={() => navigate(`/tag/${id}`)}
+                                  >
+                                    <i style={{ background: tag.color }} />
+                                    {tag.name}
+                                  </button>
+                                )
+                              );
+                            })}
+                          </div>
                           {w.notes && (
                             <p className="workspace-notes" title={w.notes}>
                               {w.notes}
@@ -959,6 +983,51 @@ export default function App() {
                             : t("never")}
                         </time>
                         <div className="row-actions">
+                          {w.status !== "archived" && (
+                            <button
+                              className="status-button"
+                              disabled={locked}
+                              aria-label={t(
+                                w.status === "development"
+                                  ? "moveToMaintenance"
+                                  : "moveToArchived",
+                                { name: w.name },
+                              )}
+                              title={t(
+                                w.status === "development"
+                                  ? "moveToMaintenance"
+                                  : "moveToArchived",
+                                { name: w.name },
+                              )}
+                              onClick={() =>
+                                void persist({
+                                  ...c,
+                                  workspaces: c.workspaces.map((x) =>
+                                    x.id === w.id
+                                      ? {
+                                          ...x,
+                                          status:
+                                            w.status === "development"
+                                              ? "maintenance"
+                                              : "archived",
+                                        }
+                                      : x,
+                                  ),
+                                })
+                              }
+                            >
+                              {w.status === "development" ? (
+                                <Wrench size={16} />
+                              ) : (
+                                <Archive size={16} />
+                              )}
+                              {t(
+                                w.status === "development"
+                                  ? "maintenance"
+                                  : "archived",
+                              )}
+                            </button>
+                          )}
                           <button
                             className={`icon-button favorite-button ${w.favorite ? "is-favorite" : ""}`}
                             aria-label={t(

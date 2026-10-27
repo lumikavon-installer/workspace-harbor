@@ -1,4 +1,4 @@
-import type { Config, Group, Workspace } from "./types";
+import type { Config, Group, Workspace, WorkspaceStatusFilter } from "./types";
 export function descendants(groups: Group[], id: string): Set<string> {
   const found = new Set([id]);
   let changed = true;
@@ -59,8 +59,13 @@ export function fuzzyScore(text: string, query: string): number {
   }
   return total;
 }
-export function searchWorkspaces(config: Config, query: string): Workspace[] {
+export function searchWorkspaces(
+  config: Config,
+  query: string,
+  status: WorkspaceStatusFilter = "all",
+): Workspace[] {
   return config.workspaces
+    .filter((w) => status === "all" || w.status === status)
     .map((w) => ({
       w,
       score: fuzzyScore(
@@ -86,7 +91,7 @@ export function searchWorkspaces(config: Config, query: string): Workspace[] {
 }
 export function emptyConfig(): Config {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     revision: 0,
     workspaces: [],
     groups: [],

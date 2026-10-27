@@ -6,7 +6,19 @@ function previewSnapshot(): Snapshot {
   let config = emptyConfig();
   try {
     const stored = localStorage.getItem("harbor-preview");
-    if (stored) config = JSON.parse(stored);
+    if (stored) {
+      config = JSON.parse(stored);
+      if (config.schemaVersion < 3) {
+        config = {
+          ...config,
+          schemaVersion: 3,
+          workspaces: config.workspaces.map((w) => ({
+            ...w,
+            status: w.status ?? "development",
+          })),
+        };
+      }
+    }
   } catch {
     /* Preview storage may be unavailable; never affects native data. */
   }

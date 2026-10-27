@@ -32,7 +32,7 @@ fn decode(path: &Path) -> Result<Config> {
     }
     // v2 removes the global search binding and changes the old default main
     // binding to Alt+W. Preserve custom and explicitly disabled main bindings.
-    if version < model::SCHEMA as u64 {
+    if version < 2 {
         if !value.is_object() {
             return Err(AppError::new("config_corrupt", "Expected a JSON object"));
         }
@@ -45,6 +45,12 @@ fn decode(path: &Path) -> Result<Config> {
             {
                 settings.insert("mainShortcut".into(), serde_json::json!("Alt+W"));
             }
+        }
+    }
+    // v3 adds workspace status. Missing statuses deserialize as development.
+    if version < model::SCHEMA as u64 {
+        if !value.is_object() {
+            return Err(AppError::new("config_corrupt", "Expected a JSON object"));
         }
         value["schemaVersion"] = serde_json::json!(model::SCHEMA);
     }
@@ -237,5 +243,85 @@ mod tests {
             assert_eq!(saved["settings"]["mainShortcut"], expected);
             assert!(saved["settings"].get("searchShortcut").is_none());
         }
+    }
+    #[test]
+    fn migrates_legacy_workspaces_and_persists_status_through_import() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        let id = uuid::Uuid::new_v4().to_string();
+        for version in 0..=2 {
+            let legacy = serde_json::json!({
+                "schemaVersion": version,
+                "workspaces": [{
+                    "id": id, "name": "Existing project",
+                    "target": "vscode-remote://ssh-remote+host/project",
+                    "notes": "Keep notes", "favorite": true
+                }],
+                "settings": {"mainShortcut": "Control+Alt+P"}
+            });
+            fs::write(&path, legacy.to_string()).unwrap();
+            let mut store = Store::load(path.clone());
+            assert!(store.warnings.is_empty());
+            assert_eq!(store.config.schema_version, model::SCHEMA);
+            assert_eq!(
+                store.config.workspaces[0].status,
+                model::WorkspaceStatus::Development
+            );
+            assert_eq!(store.config.workspaces[0].notes, "Keep notes");
+            assert!(store.config.workspaces[0].favorite);
+            assert_eq!(store.config.settings.main_shortcut, "Control+Alt+P");
+
+            for status in [
+                model::WorkspaceStatus::Maintenance,
+                model::WorkspaceStatus::Archived,
+            ] {
+                let mut config = store.config.clone();
+                config.workspaces[0].status = status;
+                store.save(config).unwrap();
+                store = Store::load(path.clone());
+                assert_eq!(store.config.workspaces[0].status, status);
+                assert_eq!(store.config.workspaces[0].id, id);
+            }
+            let backup = dir.path().join("export.json");
+            atomic_write(&backup, &store.config, false).unwrap();
+            let mut imported = Store::load(dir.path().join(format!("import-{version}.json")));
+            imported.import(&backup).unwrap();
+            assert_eq!(
+                imported.config.workspaces[0].status,
+                model::WorkspaceStatus::Archived
+            );
+        }
+    }
+    #[test]
+    fn v2_status_migration_does_not_change_shortcut_preferences() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        fs::write(
+            &path,
+            r#"{"schemaVersion":2,"settings":{"mainShortcut":"CommandOrControl+Shift+H"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            Store::load(path).config.settings.main_shortcut,
+            "CommandOrControl+Shift+H"
+        );
+    }
+    #[test]
+    fn rejects_unknown_status_without_replacing_import_destination() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        let mut store = Store::load(path.clone());
+        let before = fs::read(&path).unwrap();
+        let import_path = dir.path().join("invalid.json");
+        let invalid = serde_json::json!({
+            "schemaVersion": model::SCHEMA,
+            "workspaces": [{"id": uuid::Uuid::new_v4().to_string(), "name": "Invalid", "target": "vscode-remote://ssh-remote+host/project", "status": "unknown"}]
+        });
+        fs::write(&import_path, invalid.to_string()).unwrap();
+        assert_eq!(
+            store.import(&import_path).unwrap_err().code,
+            "config_corrupt"
+        );
+        assert_eq!(fs::read(path).unwrap(), before);
     }
 }

@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, path::Path};
 
-pub const SCHEMA: u32 = 2;
+pub const SCHEMA: u32 = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,6 +25,15 @@ impl std::fmt::Display for AppError {
 impl std::error::Error for AppError {}
 pub type Result<T> = std::result::Result<T, AppError>;
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WorkspaceStatus {
+    #[default]
+    Development,
+    Maintenance,
+    Archived,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Workspace {
@@ -39,6 +48,8 @@ pub struct Workspace {
     pub last_opened: Option<String>,
     #[serde(default)]
     pub favorite: bool,
+    #[serde(default)]
+    pub status: WorkspaceStatus,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -213,11 +224,11 @@ pub fn validate_target(target: &str, require_exists: bool) -> Result<()> {
     }
     if require_exists {
         let metadata = std::fs::metadata(path).map_err(|e| AppError::new("path_unavailable", e))?;
-        if !metadata.is_dir()
-            && !(metadata.is_file()
+        if !(metadata.is_dir()
+            || (metadata.is_file()
                 && path
                     .extension()
-                    .is_some_and(|x| x.eq_ignore_ascii_case("code-workspace")))
+                    .is_some_and(|x| x.eq_ignore_ascii_case("code-workspace"))))
         {
             return Err(AppError::new(
                 "invalid_path",
@@ -384,6 +395,7 @@ mod tests {
             notes: "".into(),
             last_opened: None,
             favorite: false,
+            status: WorkspaceStatus::Development,
         };
         c.workspaces.push(w.clone());
         c.workspaces.push(Workspace {

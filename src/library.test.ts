@@ -19,11 +19,12 @@ const workspace = (
   tagIds,
   target: `vscode-remote://ssh-remote+dev/home/${id}`,
   favorite: false,
+  status: "development",
   notes: "",
   lastOpened: null,
 });
 const config: Config = {
-  schemaVersion: 1,
+  schemaVersion: 3,
   revision: 0,
   settings: {
     language: "en",
@@ -79,5 +80,30 @@ describe("library operations", () => {
         "a",
       ),
     ).toBe("B / A");
+  });
+  it("filters each status without restricting global quick search", () => {
+    const c: Config = {
+      ...config,
+      workspaces: [
+        config.workspaces[0],
+        { ...config.workspaces[1], status: "maintenance" },
+        { ...config.workspaces[2], status: "archived" },
+      ],
+    };
+    expect(searchWorkspaces(c, "", "development").map((w) => w.id)).toEqual([
+      "w1",
+    ]);
+    expect(searchWorkspaces(c, "", "maintenance").map((w) => w.id)).toEqual([
+      "w2",
+    ]);
+    expect(searchWorkspaces(c, "", "archived").map((w) => w.id)).toEqual([
+      "w3",
+    ]);
+    expect(searchWorkspaces(c, "", "all")).toHaveLength(3);
+    expect(searchWorkspaces(c, "Phone").map((w) => w.id)).toEqual(["w3"]);
+    expect(searchWorkspaces(c, "Phone", "development")).toEqual([]);
+    expect(
+      searchWorkspaces(c, "typescript", "development").map((w) => w.id),
+    ).toEqual(["w1"]);
   });
 });
