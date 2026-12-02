@@ -1,10 +1,17 @@
+pub mod agent;
+mod ai;
+mod assistant;
+mod browser;
+mod config_sync;
 mod model;
 mod startup;
 mod store;
+mod terminal;
 mod vscode;
 
-use model::{AppError, Config, Result};
-use serde::Serialize;
+pub use model::AppError;
+use model::{Config, Result};
+use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
     path::PathBuf,
@@ -19,9 +26,20 @@ use tauri::{
     Emitter, Manager,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
-struct AppState {
-    store: Mutex<store::Store>,
+const WINDOW_STATE: StateFlags = StateFlags::SIZE
+    .union(StateFlags::POSITION)
+    .union(StateFlags::MAXIMIZED);
+
+fn save_window_state(app: &tauri::AppHandle) {
+    if let Err(error) = app.save_window_state(WINDOW_STATE) {
+        log::warn!("Could not save window state: {error}");
+    }
+}
+
+pub(crate) struct AppState {
+    pub(crate) store: Mutex<store::Store>,
     opening: Mutex<HashSet<String>>,
     runtime_warnings: Mutex<Vec<AppError>>,
     pending_search: AtomicBool,
@@ -80,6 +98,7 @@ fn toggle_main(app: &tauri::AppHandle) -> Result<()> {
         .is_minimized()
         .map_err(|e| AppError::new("internal", e))?;
     if visible && !minimized && app.tray_by_id("main").is_some() {
+        save_window_state(app);
         window.hide().map_err(|e| AppError::new("internal", e))?;
     } else {
         window
@@ -210,6 +229,36 @@ fn apply_runtime(
     warnings
 }
 
+fn refresh_runtime(app: &tauri::AppHandle, notify: bool) -> Result<()> {
+    let handle = app.clone();
+    let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+    // Serialize native settings on the main thread, always reading the latest
+    // committed config. A delayed callback cannot reapply an older revision.
+    app.run_on_main_thread(move || {
+        let result = (|| {
+            let state = handle.state::<AppState>();
+            let config = state
+                .store
+                .lock()
+                .map_err(|_| AppError::new("internal", "Configuration lock unavailable"))?
+                .config
+                .clone();
+            let warnings = apply_runtime(&handle, &config.settings, true);
+            *state
+                .runtime_warnings
+                .lock()
+                .map_err(|_| AppError::new("internal", "Warning lock unavailable"))? = warnings;
+            if notify {
+                let _ = handle.emit("config-reloaded", config);
+            }
+            Ok(())
+        })();
+        let _ = sender.send(result);
+    })
+    .map_err(|e| AppError::new("internal", e))?;
+    receiver.recv().map_err(|e| AppError::new("internal", e))?
+}
+
 #[tauri::command]
 fn load_config(state: tauri::State<AppState>) -> Result<Snapshot> {
     snapshot(&state)
@@ -221,7 +270,7 @@ async fn save_config(
     state: tauri::State<'_, AppState>,
     config: Config,
 ) -> Result<Snapshot> {
-    let new = {
+    {
         let mut store = state
             .store
             .lock()
@@ -229,35 +278,24 @@ async fn save_config(
         if !config.settings.code_path.is_empty() {
             vscode::find_code(&config.settings.code_path)?;
         }
-        let saved = store.save(config)?;
-        saved.settings
-    };
-    let warnings = apply_runtime(&app, &new, true);
-    *state
-        .runtime_warnings
-        .lock()
-        .map_err(|_| AppError::new("internal", "Warning lock unavailable"))? = warnings;
+        browser::validate_custom(&config.settings.browser_path)?;
+        store.save(config)?;
+    }
+    refresh_runtime(&app, false)?;
     snapshot(&state)
 }
 
 fn reload(app: &tauri::AppHandle) -> Result<Snapshot> {
     let state = app.state::<AppState>();
-    let settings = {
+    {
         let mut s = state
             .store
             .lock()
             .map_err(|_| AppError::new("internal", "Configuration lock unavailable"))?;
         *s = store::Store::load(s.path.clone());
-        s.config.settings.clone()
-    };
-    *state
-        .runtime_warnings
-        .lock()
-        .map_err(|_| AppError::new("internal", "Warning lock unavailable"))? =
-        apply_runtime(app, &settings, true);
-    let result = snapshot(&state)?;
-    let _ = app.emit("config-reloaded", &result.config);
-    Ok(result)
+    }
+    refresh_runtime(app, true)?;
+    snapshot(&state)
 }
 #[tauri::command]
 fn reload_config(app: tauri::AppHandle) -> Result<Snapshot> {
@@ -281,13 +319,13 @@ async fn inspect_code(state: tauri::State<'_, AppState>) -> Result<vscode::Diagn
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct OpenResult {
-    outcome: String,
-    config: Config,
+pub(crate) struct OpenResult {
+    pub outcome: String,
+    pub config: Config,
 }
-#[tauri::command]
-async fn open_workspace(app: tauri::AppHandle, id: String) -> Result<OpenResult> {
-    let (workspace, custom, same_names) = {
+
+pub(crate) fn open_workspace_sync(app: &tauri::AppHandle, id: &str) -> Result<OpenResult> {
+    let (workspace, custom, browser_path, same_names) = {
         let state = app.state::<AppState>();
         let s = state
             .store
@@ -322,17 +360,22 @@ async fn open_workspace(app: tauri::AppHandle, id: String) -> Result<OpenResult>
                 "This workspace is already opening",
             ));
         }
-        (w, s.config.settings.code_path.clone(), count)
+        (
+            w,
+            s.config.settings.code_path.clone(),
+            s.config.settings.browser_path.clone(),
+            count,
+        )
     };
     let key = model::target_key(&workspace.target);
-    let result =
-        tauri::async_runtime::spawn_blocking(move || vscode::open(&workspace, &custom, same_names))
-            .await
-            .map_err(|e| AppError::new("internal", e))
-            .and_then(|r| r);
+    let result = if model::is_web_target(&workspace.target) {
+        browser::open(&workspace.target, &browser_path)
+    } else {
+        vscode::open(&workspace, &custom, same_names)
+    };
     // Brief cooldown also absorbs consecutive shortcut / double-click events.
     let cleanup = app.clone();
-    let cleanup_key = key.clone();
+    let cleanup_key = key;
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(2));
         if let Ok(mut set) = cleanup.state::<AppState>().opening.lock() {
@@ -348,9 +391,89 @@ async fn open_workspace(app: tauri::AppHandle, id: String) -> Result<OpenResult>
     let mut config = s.config.clone();
     if let Some(w) = config.workspaces.iter_mut().find(|w| w.id == id) {
         w.last_opened = Some(chrono::Utc::now().to_rfc3339());
+        w.open_count = w.open_count.saturating_add(1);
     }
     let config = s.save(config)?;
     Ok(OpenResult { outcome, config })
+}
+
+#[tauri::command]
+async fn open_workspace(app: tauri::AppHandle, id: String) -> Result<OpenResult> {
+    tauri::async_runtime::spawn_blocking(move || open_workspace_sync(&app, &id))
+        .await
+        .map_err(|e| AppError::new("internal", e))?
+}
+
+#[tauri::command]
+async fn open_terminal(app: tauri::AppHandle, id: String) -> Result<()> {
+    let workspace = {
+        let state = app.state::<AppState>();
+        let s = state
+            .store
+            .lock()
+            .map_err(|_| AppError::new("internal", "Configuration lock unavailable"))?;
+        s.config
+            .workspaces
+            .iter()
+            .find(|w| w.id == id)
+            .cloned()
+            .ok_or_else(|| AppError::new("not_found", "Workspace was removed"))?
+    };
+    tauri::async_runtime::spawn_blocking(move || terminal::open(&workspace))
+        .await
+        .map_err(|e| AppError::new("internal", e))?
+}
+
+#[tauri::command]
+fn ai_status() -> ai::AiStatus {
+    ai::status()
+}
+
+#[tauri::command]
+async fn ai_chat(
+    app: tauri::AppHandle,
+    messages: Vec<ai::ChatMessage>,
+    page_title: String,
+    language: String,
+) -> Result<ai::AiReply> {
+    ai::chat(&app, messages, &page_title, &language).await
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum WindowAction {
+    Minimize,
+    ToggleMaximize,
+    Close,
+    StartDragging,
+    IsMaximized,
+}
+
+#[tauri::command]
+fn window_control(window: tauri::WebviewWindow, action: WindowAction) -> Result<bool> {
+    let result = match action {
+        WindowAction::Minimize => window.minimize(),
+        WindowAction::ToggleMaximize => window.is_maximized().and_then(|maximized| {
+            if maximized {
+                window.unmaximize()
+            } else {
+                window.maximize()
+            }
+        }),
+        WindowAction::Close => window.close(),
+        WindowAction::StartDragging => window.start_dragging(),
+        WindowAction::IsMaximized => Ok(()),
+    };
+    result.map_err(|e| AppError::new("internal", e))?;
+    if matches!(
+        action,
+        WindowAction::Close | WindowAction::Minimize | WindowAction::StartDragging
+    ) {
+        return Ok(false);
+    }
+    window
+        .is_maximized()
+        .map_err(|e| AppError::new("internal", e))
 }
 
 #[tauri::command]
@@ -384,17 +507,12 @@ fn import_config(app: tauri::AppHandle, path: String) -> Result<Snapshot> {
             "Choose an absolute JSON path",
         ));
     }
-    let settings = state
+    state
         .store
         .lock()
         .map_err(|_| AppError::new("internal", "Configuration lock unavailable"))?
-        .import(&path)?
-        .settings;
-    *state
-        .runtime_warnings
-        .lock()
-        .map_err(|_| AppError::new("internal", "Warning lock unavailable"))? =
-        apply_runtime(&app, &settings, true);
+        .import(&path)?;
+    refresh_runtime(&app, false)?;
     snapshot(&state)
 }
 #[tauri::command]
@@ -405,6 +523,7 @@ fn hide_window(app: tauri::AppHandle) -> Result<()> {
             "Cannot hide without a system tray",
         ));
     }
+    save_window_state(&app);
     app.get_webview_window("main")
         .ok_or_else(|| AppError::new("internal", "Window unavailable"))?
         .hide()
@@ -426,6 +545,11 @@ pub fn run() {
                 show(app, args.iter().any(|x| x == "--search"));
             }
         }))
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(WINDOW_STATE)
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(autostart.build())
@@ -445,12 +569,23 @@ pub fn run() {
                 runtime_warnings: Mutex::new(vec![]),
                 pending_search: AtomicBool::new(false),
             });
+            let agent_error = match agent::Server::start(app.handle().clone()) {
+                Ok(server) => {
+                    app.manage(server);
+                    None
+                }
+                Err(error) => {
+                    log::warn!("Agent socket: {}", error.detail);
+                    Some(AppError::new("agent_failed", error.detail))
+                }
+            };
             let mut tray = TrayIconBuilder::with_id("main")
                 .tooltip("Workspace Harbor")
                 .menu(&menu(app.handle(), settings.language == "zh")?)
                 .show_menu_on_left_click(false);
-            if let Some(icon) = app.default_window_icon() {
-                tray = tray.icon(icon.clone());
+            tray = tray.icon(tauri::include_image!("icons/32x32.png"));
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_icon(tauri::include_image!("icons/32x32.png"));
             }
             let tray_result = tray
                 .on_menu_event(|app, event| match event.id.as_ref() {
@@ -482,6 +617,9 @@ pub fn run() {
             if let Err(e) = tray_result {
                 warnings.push(AppError::new("tray_failed", e));
             }
+            if let Some(error) = agent_error {
+                warnings.push(error);
+            }
             let no_tray = warnings.iter().any(|w| w.code == "tray_failed");
             *app.state::<AppState>().runtime_warnings.lock().unwrap() = warnings;
             if !std::env::args().any(|x| x == "--silent") || no_tray {
@@ -492,6 +630,7 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                save_window_state(window.app_handle());
                 let state = window.state::<AppState>();
                 let hide = state
                     .store
@@ -507,16 +646,28 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            config_sync::config_sync,
             load_config,
             save_config,
             reload_config,
             inspect_code,
             open_workspace,
+            open_terminal,
+            ai_status,
+            ai_chat,
+            window_control,
             export_config,
             import_config,
             hide_window,
             consume_search_request
         ])
-        .run(tauri::generate_context!())
-        .expect("Workspace Harbor could not initialize its desktop runtime");
+        .build(tauri::generate_context!())
+        .expect("Workspace Harbor could not initialize its desktop runtime")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                if let Some(server) = app.try_state::<agent::Server>() {
+                    server.stop();
+                }
+            }
+        });
 }

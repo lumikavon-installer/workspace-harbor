@@ -16,6 +16,7 @@ export interface Workspace {
   lastOpened: string | null;
   favorite: boolean;
   status: WorkspaceStatus;
+  openCount: number;
 }
 export interface Group {
   id: string;
@@ -33,11 +34,13 @@ export interface Settings {
   autostart: boolean;
   mainShortcut: string;
   codePath: string;
+  browserPath: string;
   theme: "system" | "light" | "dark";
 }
 export interface Config {
   schemaVersion: number;
   revision: number;
+  updatedAt?: string;
   workspaces: Workspace[];
   groups: Group[];
   tags: Tag[];
@@ -64,4 +67,27 @@ export interface Diagnostics {
   instances: Instance[];
   platform: string;
   activation: string;
+}
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+export interface AiStatus {
+  ready: boolean;
+  model: string | null;
+  baseUrl: string | null;
+  error: AppError | null;
+  configPath: string;
+}
+export interface AiAction {
+  kind: "open" | "terminal";
+  workspaceId: string;
+  name: string;
+}
+export interface AiReply {
+  content: string;
+  model: string;
+  config: Config | null;
+  operations: string[];
+  actions: AiAction[];
 }

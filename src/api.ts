@@ -1,5 +1,12 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import type { Config, Diagnostics, Snapshot } from "./types";
+import type {
+  AiReply,
+  AiStatus,
+  ChatMessage,
+  Config,
+  Diagnostics,
+  Snapshot,
+} from "./types";
 import { emptyConfig } from "./library";
 export const desktop = isTauri();
 function previewSnapshot(): Snapshot {
@@ -15,9 +22,22 @@ function previewSnapshot(): Snapshot {
           workspaces: config.workspaces.map((w) => ({
             ...w,
             status: w.status ?? "development",
+            openCount: w.openCount ?? 0,
           })),
+          settings: {
+            ...config.settings,
+            browserPath: config.settings.browserPath ?? "",
+          },
         };
       }
+      config.workspaces = config.workspaces.map((w) => ({
+        ...w,
+        openCount: w.openCount ?? 0,
+      }));
+      config.settings = {
+        ...config.settings,
+        browserPath: config.settings.browserPath ?? "",
+      };
     }
   } catch {
     /* Preview storage may be unavailable; never affects native data. */
@@ -52,6 +72,30 @@ export const api = {
   open: (id: string): Promise<{ outcome: string; config: Config }> =>
     desktop
       ? invoke("open_workspace", { id })
+      : Promise.reject({ code: "preview", detail: "" }),
+  openTerminal: (id: string): Promise<void> =>
+    desktop
+      ? invoke("open_terminal", { id })
+      : Promise.reject({ code: "preview", detail: "" }),
+  windowControl: (action: string): Promise<boolean> =>
+    desktop ? invoke("window_control", { action }) : Promise.resolve(false),
+  aiStatus: (): Promise<AiStatus> =>
+    desktop
+      ? invoke("ai_status")
+      : Promise.resolve({
+          ready: false,
+          model: null,
+          baseUrl: null,
+          error: { code: "preview", detail: "" },
+          configPath: "Browser preview",
+        }),
+  aiChat: (
+    messages: ChatMessage[],
+    pageTitle: string,
+    language: string,
+  ): Promise<AiReply> =>
+    desktop
+      ? invoke("ai_chat", { messages, pageTitle, language })
       : Promise.reject({ code: "preview", detail: "" }),
   export: (path: string): Promise<void> => invoke("export_config", { path }),
   import: (path: string): Promise<Snapshot> =>

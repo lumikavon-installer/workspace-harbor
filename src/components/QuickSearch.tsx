@@ -4,10 +4,11 @@ import {
   Search,
   Folder,
   Globe,
+  Server,
   LoaderCircle,
 } from "lucide-react";
 import { Modal } from "./Modal";
-import { groupPath, searchWorkspaces } from "../library";
+import { groupPath, searchWorkspaces, workspaceKind } from "../library";
 import { translator } from "../i18n";
 import type { Config, Workspace } from "../types";
 export function QuickSearch({
@@ -96,8 +97,10 @@ export function QuickSearch({
               onClick={() => !busy && onOpen(w)}
             >
               <span className="workspace-symbol">
-                {w.target.includes("://") ? (
+                {workspaceKind(w.target) === "web" ? (
                   <Globe size={20} />
+                ) : workspaceKind(w.target) === "remote" ? (
+                  <Server size={20} />
                 ) : (
                   <Folder size={20} />
                 )}

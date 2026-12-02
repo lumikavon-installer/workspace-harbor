@@ -1,4 +1,5 @@
-export type AppShortcut = "search" | "add" | "settings";
+export type AppShortcut =
+  "search" | "add" | "settings" | "palette" | "assistant";
 
 export function appShortcut(
   event: Pick<
@@ -26,6 +27,10 @@ export function appShortcut(
       return "search";
     case "n":
       return "add";
+    case "p":
+      return "palette";
+    case "i":
+      return "assistant";
     case ",":
       return "settings";
     default:

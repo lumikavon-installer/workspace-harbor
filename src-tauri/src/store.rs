@@ -18,8 +18,12 @@ fn decode(path: &Path) -> Result<Config> {
         return Err(AppError::new("limit", "Configuration exceeds 32 MB"));
     }
     let data = fs::read(path).map_err(|e| AppError::new("read_failed", e))?;
+    decode_bytes(&data)
+}
+
+fn decode_bytes(data: &[u8]) -> Result<Config> {
     let mut value: serde_json::Value =
-        serde_json::from_slice(&data).map_err(|e| AppError::new("config_corrupt", e))?;
+        serde_json::from_slice(data).map_err(|e| AppError::new("config_corrupt", e))?;
     let version = value
         .get("schemaVersion")
         .and_then(|v| v.as_u64())
@@ -101,6 +105,8 @@ impl Store {
             read_only: false,
         };
         if !store.path.exists() {
+            // An untouched new device must not replace an existing remote library.
+            store.config.updated_at = Some("1970-01-01T00:00:00Z".into());
             if let Err(e) = atomic_write(&store.path, &store.config, false) {
                 store.warnings.push(e);
             }
@@ -162,6 +168,7 @@ impl Store {
             }
         }
         config.revision += 1;
+        config.updated_at = Some(chrono::Utc::now().to_rfc3339());
         atomic_write(&self.path, &config, true)?;
         self.config = config.clone();
         Ok(config)
@@ -177,6 +184,68 @@ impl Store {
             ));
         }
         config.revision += 1;
+        config.updated_at = Some(chrono::Utc::now().to_rfc3339());
+        atomic_write(&self.path, &config, true)?;
+        self.config = config.clone();
+        Ok(config)
+    }
+
+    pub fn sync_snapshot(&self) -> Result<(Vec<u8>, String)> {
+        if self.read_only {
+            return Err(AppError::new("read_only", "Configuration is protected"));
+        }
+        // Revision and sync time belong to this device's transaction, not the payload.
+        let mut config = self.config.clone();
+        config.revision = 0;
+        config.updated_at = None;
+        let content = serde_json::to_vec(&config)
+            .map_err(|_| AppError::new("write_failed", "Could not encode configuration"))?;
+        if content.len() > crate::config_sync::MAX_CONTENT {
+            return Err(AppError::new(
+                "limit",
+                "Synchronized configuration exceeds 1 MiB",
+            ));
+        }
+        let updated_at = match &self.config.updated_at {
+            Some(timestamp) => timestamp.clone(),
+            None => chrono::DateTime::<chrono::Utc>::from(
+                fs::metadata(&self.path)
+                    .and_then(|meta| meta.modified())
+                    .map_err(|_| {
+                        AppError::new("read_failed", "Could not read configuration time")
+                    })?,
+            )
+            .to_rfc3339(),
+        };
+        Ok((content, updated_at))
+    }
+
+    // The caller holds the same Store mutex used by the UI, CLI and assistant.
+    pub fn apply_sync(
+        &mut self,
+        content: &[u8],
+        updated_at: &str,
+        expected: &str,
+    ) -> Result<Config> {
+        if content.len() > crate::config_sync::MAX_CONTENT {
+            return Err(AppError::new(
+                "limit",
+                "Synchronized configuration exceeds 1 MiB",
+            ));
+        }
+        chrono::DateTime::parse_from_rfc3339(updated_at)
+            .map_err(|_| AppError::new("invalid_config", "Invalid synchronization timestamp"))?;
+        let mut config = decode_bytes(content)?;
+        let (current, _) = self.sync_snapshot()?;
+        if crate::config_sync::sha256(&current) != expected {
+            return Err(AppError::new(
+                "revision_conflict",
+                "Configuration changed during synchronization",
+            ));
+        }
+        // Like backup import, accept structurally valid paths that are offline here.
+        config.revision = self.config.revision + 1;
+        config.updated_at = Some(updated_at.to_owned());
         atomic_write(&self.path, &config, true)?;
         self.config = config.clone();
         Ok(config)

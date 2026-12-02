@@ -50,6 +50,8 @@ pub struct Workspace {
     pub favorite: bool,
     #[serde(default)]
     pub status: WorkspaceStatus,
+    #[serde(default)]
+    pub open_count: u64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -72,6 +74,7 @@ pub struct Settings {
     pub autostart: bool,
     pub main_shortcut: String,
     pub code_path: String,
+    pub browser_path: String,
     pub theme: String,
 }
 impl Default for Settings {
@@ -88,6 +91,7 @@ impl Default for Settings {
             autostart: false,
             main_shortcut: "Alt+W".into(),
             code_path: String::new(),
+            browser_path: String::new(),
             theme: "system".into(),
         }
     }
@@ -98,6 +102,8 @@ pub struct Config {
     pub schema_version: u32,
     #[serde(default)]
     pub revision: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
     #[serde(default)]
     pub workspaces: Vec<Workspace>,
     #[serde(default)]
@@ -112,6 +118,7 @@ impl Default for Config {
         Self {
             schema_version: SCHEMA,
             revision: 0,
+            updated_at: None,
             workspaces: vec![],
             groups: vec![],
             tags: vec![],
@@ -138,6 +145,12 @@ pub fn target_key(target: &str) -> String {
     }
 }
 
+pub fn is_web_target(target: &str) -> bool {
+    url::Url::parse(target)
+        .map(|url| matches!(url.scheme(), "http" | "https"))
+        .unwrap_or(false)
+}
+
 pub fn validate_target(target: &str, require_exists: bool) -> Result<()> {
     if target.trim() != target
         || target.is_empty()
@@ -148,6 +161,20 @@ pub fn validate_target(target: &str, require_exists: bool) -> Result<()> {
             "invalid_target",
             "Empty, oversized or control characters in target",
         ));
+    }
+    if is_web_target(target) {
+        let uri = url::Url::parse(target).map_err(|e| AppError::new("invalid_uri", e))?;
+        if uri.host_str().is_none()
+            || !uri.username().is_empty()
+            || uri.password().is_some()
+            || target.chars().any(char::is_whitespace)
+        {
+            return Err(AppError::new(
+                "invalid_uri",
+                "Web addresses need an http(s) host without credentials or whitespace",
+            ));
+        }
+        return Ok(());
     }
     if target.contains("://") {
         let uri = url::Url::parse(target).map_err(|e| AppError::new("invalid_uri", e))?;
@@ -249,6 +276,16 @@ pub fn validate(config: &Config) -> Result<()> {
             "This configuration needs a compatible version of Workspace Harbor",
         ));
     }
+    if config
+        .updated_at
+        .as_ref()
+        .is_some_and(|time| chrono::DateTime::parse_from_rfc3339(time).is_err())
+    {
+        return Err(AppError::new(
+            "invalid_config",
+            "Invalid configuration timestamp",
+        ));
+    }
     if config.workspaces.len() > 10000 || config.groups.len() > 1000 || config.tags.len() > 1000 {
         return Err(AppError::new("limit", "Configuration exceeds item limits"));
     }
@@ -338,6 +375,7 @@ pub fn validate(config: &Config) -> Result<()> {
         || !["light", "dark", "system"].contains(&s.theme.as_str())
         || s.main_shortcut.len() > 100
         || s.code_path.len() > 8192
+        || s.browser_path.len() > 8192
     {
         return Err(AppError::new(
             "invalid_settings",
@@ -361,7 +399,7 @@ mod tests {
             "vscode://evil/run",
             "vscode://vscode-remote/ssh-remote+host/a?command=foo",
             "vscode://vscode-remote/ssh-remote+/a",
-            "https://example.com",
+            "ftp://example.com/file",
             "vscode://vscode-remote/ssh-remote+host",
             "vscode-remote://ssh-remote+/home/me",
         ] {
@@ -371,8 +409,16 @@ mod tests {
             "vscode://vscode-remote/ssh-remote+host/home/me",
             "vscode-remote://dev-container+abc/workspaces/app",
             "vscode://file/C:/app",
+            "https://example.com/app?tab=1#readme",
+            "http://localhost:3000",
         ] {
             assert!(validate_target(x, false).is_ok(), "{x}");
+        }
+    }
+    #[test]
+    fn rejects_web_urls_with_spaces() {
+        for x in ["https://exa mple.com", "https://example .com"] {
+            assert!(validate_target(x, false).is_err(), "{x}");
         }
     }
     #[test]
@@ -396,6 +442,7 @@ mod tests {
             last_opened: None,
             favorite: false,
             status: WorkspaceStatus::Development,
+            open_count: 0,
         };
         c.workspaces.push(w.clone());
         c.workspaces.push(Workspace {

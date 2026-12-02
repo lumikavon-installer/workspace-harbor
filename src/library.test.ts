@@ -3,8 +3,10 @@ import {
   descendants,
   fuzzyScore,
   groupPath,
+  reorder,
   removeGroup,
   searchWorkspaces,
+  workspaceKind,
 } from "./library";
 import type { Config, Workspace } from "./types";
 const workspace = (
@@ -22,6 +24,7 @@ const workspace = (
   status: "development",
   notes: "",
   lastOpened: null,
+  openCount: 0,
 });
 const config: Config = {
   schemaVersion: 3,
@@ -32,6 +35,7 @@ const config: Config = {
     autostart: false,
     closeToTray: true,
     codePath: "",
+    browserPath: "",
     mainShortcut: "",
   },
   groups: [
@@ -47,6 +51,15 @@ const config: Config = {
   ],
 };
 describe("library operations", () => {
+  it("moves entries before or after a target while preserving other entries", () => {
+    expect(
+      reorder(config.workspaces, "w3", "w1", false).map((w) => w.id),
+    ).toEqual(["w3", "w1", "w2"]);
+    expect(
+      reorder(config.workspaces, "w1", "w3", true).map((w) => w.id),
+    ).toEqual(["w2", "w3", "w1"]);
+    expect(reorder(config.groups, "a", "missing", true)).toBe(config.groups);
+  });
   it("keeps all entries and lifts direct children when deleting a group", () => {
     const next = removeGroup(config, "b");
     expect(next.workspaces).toHaveLength(3);
@@ -80,6 +93,14 @@ describe("library operations", () => {
         "a",
       ),
     ).toBe("B / A");
+  });
+  it("classifies local, remote and web targets", () => {
+    expect(workspaceKind("C:\\projects\\app")).toBe("local");
+    expect(workspaceKind("vscode://vscode-remote/ssh-remote+host/app")).toBe(
+      "remote",
+    );
+    expect(workspaceKind("https://example.com/app")).toBe("web");
+    expect(workspaceKind("HTTP://example.com")).toBe("web");
   });
   it("filters each status without restricting global quick search", () => {
     const c: Config = {

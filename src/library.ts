@@ -1,4 +1,18 @@
 import type { Config, Group, Workspace, WorkspaceStatusFilter } from "./types";
+export function reorder<T extends { id: string }>(
+  items: T[],
+  id: string,
+  targetId: string,
+  after: boolean,
+): T[] {
+  const item = items.find((entry) => entry.id === id);
+  if (!item || id === targetId || !items.some((entry) => entry.id === targetId))
+    return items;
+  const result = items.filter((entry) => entry.id !== id);
+  const index = result.findIndex((entry) => entry.id === targetId);
+  result.splice(index + Number(after), 0, item);
+  return result;
+}
 export function descendants(groups: Group[], id: string): Set<string> {
   const found = new Set([id]);
   let changed = true;
@@ -11,6 +25,14 @@ export function descendants(groups: Group[], id: string): Set<string> {
       }
   }
   return found;
+}
+export type WorkspaceKind = "local" | "remote" | "web";
+export function workspaceKind(target: string): WorkspaceKind {
+  return /^https?:\/\//i.test(target)
+    ? "web"
+    : target.includes("://")
+      ? "remote"
+      : "local";
 }
 export function groupPath(groups: Group[], id: string | null): string {
   const parts: string[] = [];
@@ -102,6 +124,7 @@ export function emptyConfig(): Config {
       autostart: false,
       mainShortcut: "Alt+W",
       codePath: "",
+      browserPath: "",
       theme: "system",
     },
   };

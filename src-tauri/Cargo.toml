@@ -6,10 +6,15 @@ authors = ["Workspace Harbor contributors"]
 edition = "2021"
 rust-version = "1.90"
 license = "MIT"
+default-run = "workspace-harbor"
 
 [lib]
 name = "workspace_harbor_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "vs-workspace-cli"
+path = "src/bin/vs-workspace-cli.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -18,11 +23,17 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
+tauri-plugin-window-state = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-autostart = "2"
 tauri-plugin-log = "2"
+aes-gcm = "0.10"
+base64 = "0.22"
+reqwest = { version = "=0.12.28", default-features = false, features = ["json", "rustls-tls-native-roots"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+serde_yaml = "0.9"
+sha2 = "0.10"
 uuid = { version = "1", features = ["v4", "serde"] }
 url = "2"
 chrono = { version = "0.4", features = ["serde"] }
@@ -34,6 +45,14 @@ sys-locale = "0.3"
 [target.'cfg(windows)'.dependencies]
 windows-registry = "0.6"
 windows = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_System_Threading"] }
+keyring = { version = "=3.6.3", features = ["windows-native"] }
+uds_windows = "=1.2.1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "=3.6.3", features = ["apple-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "=3.6.3", features = ["sync-secret-service", "crypto-rust", "vendored"] }
 
 [profile.release]
 codegen-units = 1

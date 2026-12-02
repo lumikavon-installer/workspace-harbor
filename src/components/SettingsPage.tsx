@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   CheckCircle2,
@@ -10,6 +10,7 @@ import {
   FolderOpen,
 } from "lucide-react";
 import { desktop } from "../api";
+import { ConfigSync } from "./ConfigSync";
 import { translator } from "../i18n";
 import type { Config, Diagnostics, Settings, Snapshot } from "../types";
 export function SettingsPage({
@@ -37,10 +38,19 @@ export function SettingsPage({
 }) {
   const config = snapshot.config;
   const [draft, setDraft] = useState(config.settings);
+  const baseline = useRef(config.settings);
+  const [stale, setStale] = useState(false);
   const t = translator(config.settings.language);
   const dirty = JSON.stringify(draft) !== JSON.stringify(config.settings);
   useEffect(() => {
+    if (JSON.stringify(config.settings) === JSON.stringify(baseline.current)) return;
+    if (JSON.stringify(draft) !== JSON.stringify(baseline.current) && JSON.stringify(draft) !== JSON.stringify(config.settings)) {
+      setStale(true);
+      return;
+    }
+    baseline.current = config.settings;
     setDraft(config.settings);
+    setStale(false);
   }, [config.settings]);
   useEffect(() => {
     onDirty(dirty);
@@ -58,6 +68,15 @@ export function SettingsPage({
       onError(e);
     }
   }
+  async function browseBrowser() {
+    if (!desktop) return onError({ code: "preview" });
+    try {
+      const p = await open({ multiple: false, directory: false });
+      if (typeof p === "string") change({ browserPath: p });
+    } catch (e) {
+      onError(e);
+    }
+  }
   return (
     <div className="settings-page">
       <header className="page-heading">
@@ -67,13 +86,14 @@ export function SettingsPage({
         </div>
         <button
           className="primary"
-          disabled={!dirty || busy || snapshot.readOnly}
+          disabled={!dirty || busy || snapshot.readOnly || stale}
           onClick={() => void onSave({ ...config, settings: draft })}
         >
           {busy && <LoaderCircle size={16} className="spin" />}
           {t(busy ? "saving" : "save")}
         </button>
       </header>
+      {stale && <div role="alert"><p>{config.settings.language === "zh" ? "设置已同步更新。草稿已保留，请重新加载后继续编辑。" : "Settings changed during sync. Your draft is preserved; reload before editing again."}</p><button onClick={() => { baseline.current = config.settings; setDraft(config.settings); setStale(false); }}>{config.settings.language === "zh" ? "放弃草稿并重新加载" : "Discard draft and reload"}</button></div>}
       <section className="settings-section">
         <div>
           <h2>{t("general")}</h2>
@@ -149,6 +169,14 @@ export function SettingsPage({
             <p>
               <kbd>Ctrl / ⌘ + F</kbd>
               <span>{t("searchAll")}</span>
+            </p>
+            <p>
+              <kbd>Ctrl / ⌘ + P</kbd>
+              <span>{t("quickMenu")}</span>
+            </p>
+            <p>
+              <kbd>Ctrl / ⌘ + I</kbd>
+              <span>{t("aiAssistant")}</span>
             </p>
             <p>
               <kbd>Ctrl / ⌘ + N</kbd>
@@ -228,6 +256,32 @@ export function SettingsPage({
       </section>
       <section className="settings-section">
         <div>
+          <h2>{t("browserIntegration")}</h2>
+          <p className="help">{t("browserPathHint")}</p>
+        </div>
+        <div className="settings-fields">
+          <label>
+            {t("browserPath")}
+            <div className="input-button">
+              <input
+                className="path-input"
+                value={draft.browserPath ?? ""}
+                onChange={(e) => change({ browserPath: e.target.value })}
+              />
+              <button
+                className="icon-button"
+                aria-label={t("browseExecutable")}
+                title={t("browseExecutable")}
+                onClick={() => void browseBrowser()}
+              >
+                <FolderOpen size={20} />
+              </button>
+            </div>
+          </label>
+        </div>
+      </section>
+      <section className="settings-section">
+        <div>
           <h2>{t("data")}</h2>
           <p className="help">{t("dataHint")}</p>
         </div>
@@ -256,6 +310,7 @@ export function SettingsPage({
           </div>
         </div>
       </section>
+      <ConfigSync language={config.settings.language} />
       <p className="settings-about">{t("about")}</p>
     </div>
   );
