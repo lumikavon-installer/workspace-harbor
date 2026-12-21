@@ -324,7 +324,7 @@ fn run_in_terminal(argv: Option<&[String]>, cwd: Option<&Path>) -> Result<()> {
                 "Terminal rejected the command",
             ));
         }
-        return Ok(());
+        Ok(())
     }
     #[cfg(not(target_os = "macos"))]
     {

@@ -92,7 +92,7 @@ harbor-cli delete <id|名称|地址> --yes
 
 ## Release
 
-见 [docs/RELEASE.md](docs/RELEASE.md)。当前版本 `1.1.1`，中文名称「VS工作区」，英文名称 Workspace Harbor。应用标识 `com.workspaceharbor.desktop` 和安装包产品名保持稳定，已有配置可继续使用。当前采用下载安装包升级；不启用缺少公钥/服务地址的自动更新器。
+见 [docs/RELEASE.md](docs/RELEASE.md)。当前版本 `1.1.2`，中文名称「VS工作区」，英文名称 Workspace Harbor。应用标识 `com.workspaceharbor.desktop` 和安装包产品名保持稳定，已有配置可继续使用。当前采用下载安装包升级；不启用缺少公钥/服务地址的自动更新器。
 
 ## License
 

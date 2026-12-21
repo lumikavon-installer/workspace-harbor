@@ -1,6 +1,6 @@
 [package]
 name = "workspace-harbor"
-version = "1.1.1"
+version = "1.1.2"
 description = "A private, keyboard-first VS Code workspace manager"
 authors = ["Workspace Harbor contributors"]
 edition = "2021"

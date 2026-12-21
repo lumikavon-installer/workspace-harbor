@@ -15,6 +15,7 @@ pub fn validate_custom(custom: &str) -> Result<()> {
     Ok(())
 }
 
+#[cfg(any(windows, target_os = "linux"))]
 fn find_on_path(name: &str) -> Option<PathBuf> {
     let paths = std::env::var_os("PATH")?;
     for dir in std::env::split_paths(&paths) {

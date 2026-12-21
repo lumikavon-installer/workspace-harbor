@@ -1,4 +1,6 @@
-VS工作区 / Workspace Harbor 1.1.1
+VS工作区 / Workspace Harbor 1.1.2
+
+- 修复 macOS 浏览器和终端模块的编译检查问题，恢复 Apple Silicon 和 Intel 安装包构建。
 
 - 工作区可保存 HTTPS 地址并在浏览器中打开。支持从工作区打开本地终端，以及定位到 SSH、WSL 或具名 Dev Container 中的目录。
 - 新增命令面板、列表和网格视图、批量选择与删除、右键菜单及按打开次数排序的排行榜。自定义标题栏会保留窗口大小、位置和最大化状态。
