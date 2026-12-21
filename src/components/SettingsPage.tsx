@@ -43,8 +43,12 @@ export function SettingsPage({
   const t = translator(config.settings.language);
   const dirty = JSON.stringify(draft) !== JSON.stringify(config.settings);
   useEffect(() => {
-    if (JSON.stringify(config.settings) === JSON.stringify(baseline.current)) return;
-    if (JSON.stringify(draft) !== JSON.stringify(baseline.current) && JSON.stringify(draft) !== JSON.stringify(config.settings)) {
+    if (JSON.stringify(config.settings) === JSON.stringify(baseline.current))
+      return;
+    if (
+      JSON.stringify(draft) !== JSON.stringify(baseline.current) &&
+      JSON.stringify(draft) !== JSON.stringify(config.settings)
+    ) {
       setStale(true);
       return;
     }
@@ -93,7 +97,26 @@ export function SettingsPage({
           {t(busy ? "saving" : "save")}
         </button>
       </header>
-      {stale && <div role="alert"><p>{config.settings.language === "zh" ? "设置已同步更新。草稿已保留，请重新加载后继续编辑。" : "Settings changed during sync. Your draft is preserved; reload before editing again."}</p><button onClick={() => { baseline.current = config.settings; setDraft(config.settings); setStale(false); }}>{config.settings.language === "zh" ? "放弃草稿并重新加载" : "Discard draft and reload"}</button></div>}
+      {stale && (
+        <div role="alert">
+          <p>
+            {config.settings.language === "zh"
+              ? "设置已同步更新。草稿已保留，请重新加载后继续编辑。"
+              : "Settings changed during sync. Your draft is preserved; reload before editing again."}
+          </p>
+          <button
+            onClick={() => {
+              baseline.current = config.settings;
+              setDraft(config.settings);
+              setStale(false);
+            }}
+          >
+            {config.settings.language === "zh"
+              ? "放弃草稿并重新加载"
+              : "Discard draft and reload"}
+          </button>
+        </div>
+      )}
       <section className="settings-section">
         <div>
           <h2>{t("general")}</h2>

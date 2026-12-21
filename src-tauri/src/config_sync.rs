@@ -113,7 +113,13 @@ fn manager_call(paths: &agent::AgentPaths, op: Value) -> Result<Value> {
     }
     let mut stream = UnixStream::connect(&paths.socket).map_err(|_| unavailable())?;
     stream
-        .set_read_timeout(Some(Duration::from_secs(if op["op"] == "sync_run_application" { 120 } else { 5 })))
+        .set_read_timeout(Some(Duration::from_secs(
+            if op["op"] == "sync_run_application" {
+                120
+            } else {
+                5
+            },
+        )))
         .map_err(|_| unavailable())?;
     stream
         .set_write_timeout(Some(Duration::from_secs(5)))
@@ -144,18 +150,29 @@ fn control(manager: &agent::AgentPaths, action: &str, enabled: Option<bool>) -> 
         "status" => json!({"op": "sync_read"}),
         "now" => json!({"op": "sync_run_application", "app_id": "workspace-harbor"}),
         "enabled" | "automatic" => {
-            let enabled = enabled.ok_or_else(|| AppError::new("invalid_request", "Missing synchronization switch"))?;
+            let enabled = enabled.ok_or_else(|| {
+                AppError::new("invalid_request", "Missing synchronization switch")
+            })?;
             if action == "enabled" {
                 json!({"op": "sync_set_item_enabled", "id": ITEM_ID, "enabled": enabled})
             } else {
                 json!({"op": "sync_set_application_auto_sync", "app_id": "workspace-harbor", "enabled": enabled})
             }
         }
-        _ => return Err(AppError::new("invalid_request", "Unknown synchronization operation")),
+        _ => {
+            return Err(AppError::new(
+                "invalid_request",
+                "Unknown synchronization operation",
+            ))
+        }
     };
     let view = manager_call(manager, op)?;
-    let item = view["items"].as_array().and_then(|items| items.iter().find(|item| item["id"] == ITEM_ID));
-    let deferred = view["deferred"].as_array().is_some_and(|items| items.iter().any(|item| item["id"] == ITEM_ID));
+    let item = view["items"]
+        .as_array()
+        .and_then(|items| items.iter().find(|item| item["id"] == ITEM_ID));
+    let deferred = view["deferred"]
+        .as_array()
+        .is_some_and(|items| items.iter().any(|item| item["id"] == ITEM_ID));
     Ok(json!({
         "registered": item.is_some(),
         "enabled": item.and_then(|item| item["enabled"].as_bool()).unwrap_or(false),
@@ -174,9 +191,16 @@ pub(crate) async fn config_sync(action: String, enabled: Option<bool>) -> Result
         let home = std::env::var_os("USERPROFILE");
         #[cfg(not(windows))]
         let home = std::env::var_os("HOME");
-        let home = home.ok_or_else(|| AppError::new("sync_manager_unavailable", "AI Config Manager is unavailable"))?;
+        let home = home.ok_or_else(|| {
+            AppError::new(
+                "sync_manager_unavailable",
+                "AI Config Manager is unavailable",
+            )
+        })?;
         control(&manager_paths(&PathBuf::from(home)), &action, enabled)
-    }).await.map_err(|_| AppError::new("internal", "Synchronization worker stopped"))?
+    })
+    .await
+    .map_err(|_| AppError::new("internal", "Synchronization worker stopped"))?
 }
 
 fn ensure_registration(manager: &agent::AgentPaths, callback: &Path) -> Result<()> {
@@ -729,7 +753,10 @@ mod tests {
     #[test]
     fn controls_scope_manual_and_automatic_operations_to_this_application() {
         let dir = tempfile::tempdir().unwrap();
-        let manager = agent::AgentPaths { socket: dir.path().join("manager.sock"), token: dir.path().join("manager.token") };
+        let manager = agent::AgentPaths {
+            socket: dir.path().join("manager.sock"),
+            token: dir.path().join("manager.token"),
+        };
         fs::write(&manager.token, "a".repeat(64)).unwrap();
         let listener = UnixListener::bind(&manager.socket).unwrap();
         let server = thread::spawn(move || {
@@ -740,12 +767,21 @@ mod tests {
             ] {
                 let (mut stream, _) = listener.accept().unwrap();
                 let mut line = String::new();
-                BufReader::new(stream.try_clone().unwrap()).read_line(&mut line).unwrap();
-                assert_eq!(serde_json::from_str::<Value>(&line).unwrap()["op"], expected);
+                BufReader::new(stream.try_clone().unwrap())
+                    .read_line(&mut line)
+                    .unwrap();
+                assert_eq!(
+                    serde_json::from_str::<Value>(&line).unwrap()["op"],
+                    expected
+                );
                 writeln!(stream, "{}", json!({"ok":true,"data":{"items":[{"id":ITEM_ID,"enabled":false,"auto_sync":false}],"policy":{"auto_sync_enabled":true},"status":{"last_synced_at":"2026-01-01T00:00:00Z"}}})).unwrap();
             }
         });
-        for (action, enabled) in [("automatic", Some(false)), ("now", None), ("enabled", Some(false))] {
+        for (action, enabled) in [
+            ("automatic", Some(false)),
+            ("now", None),
+            ("enabled", Some(false)),
+        ] {
             let status = control(&manager, action, enabled).unwrap();
             assert_eq!(status["registered"], true);
             assert_eq!(status["enabled"], false);
