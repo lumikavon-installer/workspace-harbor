@@ -432,6 +432,13 @@ mod tests {
     #[cfg(windows)]
     use uds_windows::UnixListener;
 
+    fn manager_tempdir() -> tempfile::TempDir {
+        let root = std::env::temp_dir();
+        #[cfg(unix)]
+        let root = root.canonicalize().unwrap();
+        tempfile::tempdir_in(root).unwrap()
+    }
+
     fn http(store: &mut Store, method: &str, body: &[u8]) -> (u16, Value) {
         let first = format!("{method} {CALLBACK_PATH} HTTP/1.1\r\n");
         let mut request =
@@ -670,7 +677,7 @@ mod tests {
 
     #[test]
     fn registration_uses_manager_protocol_preserves_disabled_and_refreshes_token() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = manager_tempdir();
         let manager = agent::AgentPaths {
             socket: dir.path().join("agent.sock"),
             token: dir.path().join("agent.token"),
@@ -752,7 +759,7 @@ mod tests {
 
     #[test]
     fn controls_scope_manual_and_automatic_operations_to_this_application() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = manager_tempdir();
         let manager = agent::AgentPaths {
             socket: dir.path().join("manager.sock"),
             token: dir.path().join("manager.token"),
